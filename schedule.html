@@ -283,11 +283,20 @@
   let unsubWeek = null;
 
   function getMonday(d) {
-    const dt = new Date(d);
+    let dt;
+    if (typeof d === 'string') {
+      const [y, m, dayNum] = d.split('-').map(Number);
+      dt = new Date(y, m - 1, dayNum);
+    } else {
+      dt = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    }
     const day = dt.getDay();
     const diff = dt.getDate() - day + (day === 0 ? -6 : 1);
     dt.setDate(diff);
-    return dt.toISOString().slice(0, 10);
+    const yy = dt.getFullYear();
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getDate()).padStart(2, '0');
+    return `${yy}-${mm}-${dd}`;
   }
 
   function addDays(dateStr, n) {
