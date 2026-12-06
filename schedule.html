@@ -10,7 +10,7 @@
       --border: #94a3b8;
       --bg: #f1f5f9;
       --text: #1e293b;
-      --print-row-h: 7.5mm;
+      --print-row-h: 28px;
       --print-font: 12px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
@@ -65,9 +65,14 @@
     /* 2단 분할 레이아웃 */
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
 
-    table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+    table {
+      width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; font-size: 13px;
+      border-top: 1px solid #334155; border-left: 1px solid #334155;
+    }
     th, td {
-      border: 1px solid #64748b; text-align: center; padding: 3px 2px; height: 29px;
+      border-right: 1px solid #334155; border-bottom: 1px solid #334155;
+      background-clip: padding-box;
+      text-align: center; padding: 3px 2px; height: 29px;
       overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     }
     th { background: #e2e8f0; font-weight: 700; font-size: 12.5px; height: 36px; }
@@ -84,14 +89,14 @@
     .st-extra { background: #ffedd5; color: #c2410c; font-weight: 700; }
     .st-work { background: #dbeafe; color: #1e40af; }
     .st-alt { background: #fef9c3; color: #a16207; }
-    /* 파트 근무조 빈칸 빗금 (선명하게 개선) */
+    /* 파트 근무조 빈칸 빗금 */
     .st-part-empty {
       background: repeating-linear-gradient(
         -45deg,
         #ffffff,
         #ffffff 5px,
         #94a3b8 5px,
-        #94a3b8 6.5px
+        #94a3b8 6px
       );
     }
 
@@ -112,9 +117,10 @@
     .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
     .modal-footer { padding: 10px 16px; background: #f8fafc; border-top: 1px solid #cbd5e1; display: flex; justify-content: flex-end; gap: 8px; }
 
-    /* 인쇄 전용 스타일 (강사 수에 따라 무조건 A4 가로 1장 자동 맞춤) */
+    /* 인쇄 전용 스타일 (정수 1px 균일 테두리 + 빗금 침범 방지 + A4 가로 1장 자동 맞춤) */
     @page { size: A4 landscape; margin: 5mm; }
     @media print {
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
       body { background: #fff; }
       .toolbar, .guide-bar, .del-inst-btn { display: none !important; }
       .sheet-wrap { padding: 0; }
@@ -122,19 +128,27 @@
         width: 100%; min-height: auto; height: 198mm; padding: 0;
         box-shadow: none; overflow: hidden; page-break-after: avoid;
       }
-      .sheet-header { padding-bottom: 3px; margin-bottom: 5px; }
+      .sheet-header { padding-bottom: 3px; margin-bottom: 5px; border-bottom: 2px solid #1e293b; }
       .sheet-title { font-size: 19px; }
       .sheet-period { font-size: 14px; }
-      .two-col { break-inside: avoid; page-break-inside: avoid; }
-      table { font-size: var(--print-font); }
-      th {
-        height: 8.5mm; font-size: var(--print-font); padding: 1px;
-        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      .two-col { break-inside: avoid; page-break-inside: avoid; gap: 6mm; }
+      table {
+        font-size: var(--print-font);
+        border-collapse: separate !important;
+        border-spacing: 0 !important;
+        border-top: 1px solid #1e293b !important;
+        border-left: 1px solid #1e293b !important;
       }
-      td {
-        height: var(--print-row-h); font-size: var(--print-font); padding: 1px;
-        -webkit-print-color-adjust: exact; print-color-adjust: exact;
+      th, td {
+        border-right: 1px solid #1e293b !important;
+        border-bottom: 1px solid #1e293b !important;
+        border-top: none !important;
+        border-left: none !important;
+        background-clip: padding-box !important;
       }
+      .name-cell { position: static !important; }
+      th { height: 32px; font-size: var(--print-font); padding: 1px; }
+      td { height: var(--print-row-h); font-size: var(--print-font); padding: 1px; }
     }
   </style>
 </head>
@@ -402,11 +416,11 @@
 
     const splitIdx = Math.ceil(instructors.length / 2);
 
-    // 인원 수에 맞춰 인쇄 시 A4 1장에 무조건 들어가도록 행 높이·글자 크기 자동 조절
+    // 정수 px 단위로 행 높이 자동 계산 (선 굵기 들쭉날쭉 방지 + A4 1장 맞춤)
     const maxRows = Math.max(1, splitIdx);
-    const autoRowMm = Math.min(8.4, Math.floor((174 / maxRows) * 10) / 10);
-    const autoFontPx = autoRowMm < 6.0 ? 10 : (autoRowMm < 7.2 ? 11 : 12);
-    document.documentElement.style.setProperty('--print-row-h', `${autoRowMm}mm`);
+    const autoRowPx = Math.min(31, Math.floor(648 / maxRows));
+    const autoFontPx = autoRowPx < 22 ? 10 : (autoRowPx < 26 ? 11 : 12);
+    document.documentElement.style.setProperty('--print-row-h', `${autoRowPx}px`);
     document.documentElement.style.setProperty('--print-font', `${autoFontPx}px`);
 
     document.getElementById('tbodyLeft').innerHTML = instructors.slice(0, splitIdx).map(buildInstRow).join('');
@@ -454,7 +468,6 @@
     });
   }
 
-  // 엑셀(CSV) 다운로드
   document.getElementById('btnExportExcel').addEventListener('click', () => {
     const mon = weekInput.value;
     const days = ['월','화','수','목','금','토','일'];
@@ -474,7 +487,6 @@
     a.click();
   });
 
-  // 차량 관리로 돌아가기
   document.getElementById('btnBackCar').addEventListener('click', () => {
     location.href = 'index.html';
   });
