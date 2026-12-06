@@ -231,7 +231,7 @@
   const db = getFirestore(app);
 
   const REGULAR_NAMES = [
-    '김상원','정마출','정승환','전흥열','이광희','김연욱',
+    '김상원','정마출','정승환','전홍열','이광희','김연욱',
     '김홍섭','송재길','조진근','이강목','이정훈','최선미','김무수',
     '장천수','정태상','김원중'
   ];
@@ -634,7 +634,21 @@
     const color = document.getElementById('iColor').value;
     const group = document.getElementById('iGroup').value;
     if (!name) return alert('강사 성명을 입력해 주세요.');
-    const nextList = [...instructors, { id: 'i' + Date.now(), group, name, color }];
+
+    const newInst = { id: 'i' + Date.now(), group, name, color };
+    const nextList = [...instructors];
+
+    if (color === 'bg-regular') {
+      // 정규직(파란색) 마지막 사람 바로 아래에 삽입
+      let lastRegIdx = -1;
+      nextList.forEach((x, idx) => {
+        if (isRegular(x)) lastRegIdx = idx;
+      });
+      nextList.splice(lastRegIdx + 1, 0, newInst);
+    } else {
+      nextList.push(newInst);
+    }
+
     await setDoc(instRef, { list: nextList });
     closeModal();
   });
