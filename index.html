@@ -2,8 +2,11 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- 스마트폰 접속 시 자동으로 PC 버전 화면으로 표시 -->
+  <meta name="viewport" content="width=1280, user-scalable=yes" />
   <title>운전학원 차량·정비 통합 관리</title>
+  <!-- 서식 포함 진짜 엑셀(.xlsx) 생성 라이브러리 -->
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <style>
     :root {
       --primary: #2563eb;
@@ -18,7 +21,7 @@
       --warn: #d97706;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
-    body { background: var(--bg); color: var(--text); font-size: 14px; }
+    body { background: var(--bg); color: var(--text); font-size: 14px; min-width: 1200px; }
 
     /* 로그인 화면 */
     #loginOverlay {
@@ -350,7 +353,7 @@
       <div class="panel">
         <div class="panel-header">
           <span>일별·월별 전체 정비 대장</span>
-          <button id="btnExportCsv" class="btn-success btn-sm">📊 엑셀(CSV) 다운로드</button>
+          <button id="btnExportExcel" class="btn-success btn-sm">📊 서식 엑셀(.xlsx) 다운로드</button>
         </div>
         <div class="detail-body">
           <div class="filter-row" style="margin-bottom:14px; align-items:center;">
@@ -635,7 +638,7 @@
   const todayStr = new Date().toISOString().slice(0, 10);
   document.getElementById('mDate').value = todayStr;
 
-  // 검사일 D-Day 계산 (30일 이내 알림)
+  // 검사일 D-Day 계산
   function getInspectionStatus(dateStr) {
     if (!dateStr) return null;
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -651,7 +654,6 @@
     return { level: 'ok', days: diff, label: `D-${diff}` };
   }
 
-  // 검사일 알림 배너 렌더링
   function renderInspectionAlerts() {
     const alerts = vehicles
       .map(v => ({ v, st: getInspectionStatus(v.inspectionDate) }))
@@ -676,7 +678,6 @@
     chipsEl.querySelectorAll('.alert-chip').forEach(chip => {
       chip.addEventListener('click', () => {
         selectedVehicleId = chip.dataset.id;
-        // 차량 탭으로 전환
         document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
         document.querySelector('.nav-tab[data-tab="vehicles"]').classList.add('active');
@@ -1004,24 +1005,145 @@
     `).join('');
   }
 
-  // 엑셀(CSV) 다운로드
-  document.getElementById('btnExportCsv').addEventListener('click', () => {
+  // 서식 포함 진짜 엑셀(.xlsx) 다운로드
+  document.getElementById('btnExportExcel').addEventListener('click', async () => {
     const rows = getFilteredLedger();
-    if (rows.length === 0) return alert('다운로드할 내역이 없습니다.');
-    const header = ['날짜','구분','주기번호','차량번호','차종','정비내용','주행거리(km)','금액(원)','정비소','메모'];
-    const csvLines = [header.join(',')];
-    rows.forEach(r => {
-      const line = [
-        r.date, r.v.category||'', r.v.jugi||'', r.v.plate||'', r.v.model||'',
-        `"${(r.content||'').replace(/"/g,'""')}"`, r.mileage||'', r.cost||0,
-        `"${(r.shop||'').replace(/"/g,'""')}"`, `"${(r.memo||'').replace(/"/g,'""')}"`
-      ];
-      csvLines.push(line.join(','));
+    if (rows.length === 0) return alert('다운로드할 정비 내역이 없습니다.');
+
+    const s = document.getElementById('ledgerStart').value;
+    const e = document.getElementById('ledgerEnd').value;
+    const periodLabel = (s || e) ? `조회기간: ${s || '전체'} ~ ${e || '전체'}` : `출력일: ${todayStr} (전체 내역)`;
+
+    const wb = new window.ExcelJS.Workbook();
+    const ws = wb.addWorksheet('차량정비대장', {
+      pageSetup: {
+        paperSize: 9, // A4
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 0,
+        horizontalCentered: true,
+        margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }
+      }
     });
-    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+
+    ws.columns = [
+      { width: 12 }, // 날짜
+      { width: 10 }, // 구분
+      { width: 8 },  // 주기
+      { width: 13 }, // 차량번호
+      { width: 15 }, // 차종
+      { width: 28 }, // 정비 내용
+      { width: 12 }, // 주행거리
+      { width: 14 }, // 금액
+      { width: 14 }, // 정비소
+      { width: 22 }  // 메모
+    ];
+
+    // 1행: 제목
+    ws.mergeCells('A1:G1');
+    ws.getCell('A1').value = '운전학원 차량 정비 대장';
+    ws.getCell('A1').font = { name: '맑은 고딕', size: 16, bold: true };
+    ws.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left' };
+
+    ws.mergeCells('H1:J1');
+    ws.getCell('H1').value = periodLabel;
+    ws.getCell('H1').font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF475569' } };
+    ws.getCell('H1').alignment = { vertical: 'middle', horizontal: 'right' };
+    ws.getRow(1).height = 28;
+
+    const borderStyle = {
+      top: { style: 'thin', color: { argb: 'FF475569' } },
+      left: { style: 'thin', color: { argb: 'FF475569' } },
+      bottom: { style: 'thin', color: { argb: 'FF475569' } },
+      right: { style: 'thin', color: { argb: 'FF475569' } }
+    };
+
+    // 2행: 헤더
+    const headers = ['날짜', '구분', '주기번호', '차량번호', '차종', '정비 내용', '주행거리(km)', '금액(원)', '정비소', '메모'];
+    const headerRow = ws.getRow(2);
+    headerRow.height = 24;
+    headers.forEach((text, idx) => {
+      const cell = headerRow.getCell(idx + 1);
+      cell.value = text;
+      cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1E293B' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+      cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      cell.border = borderStyle;
+    });
+
+    // 데이터 행
+    let totalCost = 0;
+    rows.forEach((r, idx) => {
+      const rowNum = idx + 3;
+      const row = ws.getRow(rowNum);
+      row.height = 21;
+      const costVal = Number(r.cost) || 0;
+      const mileVal = r.mileage ? Number(r.mileage) : '';
+      totalCost += costVal;
+
+      const values = [
+        r.date,
+        r.v.category || '-',
+        r.v.jugi || '-',
+        r.v.plate || '-',
+        r.v.model || '-',
+        r.content || '',
+        mileVal,
+        costVal,
+        r.shop || '-',
+        r.memo || '-'
+      ];
+
+      values.forEach((val, colIdx) => {
+        const cell = row.getCell(colIdx + 1);
+        cell.value = val;
+        cell.font = { name: '맑은 고딕', size: 10, bold: colIdx === 5 || colIdx === 7 };
+        cell.border = borderStyle;
+
+        if (colIdx === 6) {
+          cell.alignment = { vertical: 'middle', horizontal: 'right' };
+          if (val !== '') cell.numFmt = '#,##0';
+        } else if (colIdx === 7) {
+          cell.alignment = { vertical: 'middle', horizontal: 'right' };
+          cell.numFmt = '#,##0"원"';
+        } else if (colIdx === 5 || colIdx === 9) {
+          cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+        } else {
+          cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        }
+      });
+    });
+
+    // 맨 아래 합계 행
+    const sumRowNum = rows.length + 3;
+    const sumRow = ws.getRow(sumRowNum);
+    sumRow.height = 25;
+    ws.mergeCells(`A${sumRowNum}:G${sumRowNum}`);
+    const sumLabel = ws.getCell(`A${sumRowNum}`);
+    sumLabel.value = `합 계 (총 ${rows.length}건)`;
+    sumLabel.font = { name: '맑은 고딕', size: 11, bold: true, color: { argb: 'FF1E40AF' } };
+    sumLabel.alignment = { vertical: 'middle', horizontal: 'center' };
+
+    const sumValCell = ws.getCell(`H${sumRowNum}`);
+    sumValCell.value = totalCost;
+    sumValCell.numFmt = '#,##0"원"';
+    sumValCell.font = { name: '맑은 고딕', size: 11, bold: true, color: { argb: 'FF1E40AF' } };
+    sumValCell.alignment = { vertical: 'middle', horizontal: 'right' };
+
+    ws.mergeCells(`I${sumRowNum}:J${sumRowNum}`);
+
+    for (let c = 1; c <= 10; c++) {
+      const cell = sumRow.getCell(c);
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+      cell.border = borderStyle;
+    }
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `운전학원_정비대장_${todayStr}.csv`;
+    a.download = `운전학원_정비대장_${todayStr}.xlsx`;
     a.click();
   });
 
