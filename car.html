@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>운전학원 차량·정비 통합 관리</title>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #1e293b;
+      --muted: #64748b;
+      --danger: #dc2626;
+      --success: #16a34a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
+    body { background: var(--bg); color: var(--text); font-size: 14px; }
+
+    /* 로그인 화면 */
+    #loginOverlay {
+      position: fixed; inset: 0; background: #0f172a;
+      display: flex; justify-content: center; align-items: center; z-index: 9999;
+    }
+    .login-box {
+      background: #fff; width: 380px; padding: 32px 28px; border-radius: 12px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.35);
+    }
+    .login-box h2 { font-size: 20px; text-align: center; margin-bottom: 6px; color: #1e293b; }
+    .login-sub { font-size: 13px; color: var(--muted); text-align: center; margin-bottom: 22px; }
+    .login-field { margin-bottom: 14px; }
+    .login-field label { display: block; font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 5px; }
+    .login-field input {
+      width: 100%; padding: 10px 12px; border: 1px solid var(--border);
+      border-radius: 6px; font-size: 14px;
+    }
+    .login-error { color: var(--danger); font-size: 12px; margin-bottom: 12px; min-height: 16px; font-weight: 600; }
+    .btn-login {
+      width: 100%; padding: 11px; background: var(--primary); color: #fff;
+      font-size: 15px; font-weight: 700; border-radius: 6px; border: none; cursor: pointer;
+    }
+    .btn-login:hover { background: var(--primary-hover); }
+
+    /* 상단 헤더 */
+    header {
+      background: #1e293b; color: #fff; padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 100;
+    }
+    header h1 { font-size: 18px; display: flex; align-items: center; gap: 10px; }
+    .status-badge { font-size: 12px; padding: 3px 8px; border-radius: 12px; background: #334155; color: #94a3b8; }
+    .status-badge.ok { background: #15803d; color: #fff; }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+    .user-badge { font-size: 13px; color: #e2e8f0; margin-right: 6px; font-weight: 600; }
+
+    /* 버튼 공통 */
+    button {
+      cursor: pointer; border: none; border-radius: 6px; padding: 7px 14px;
+      font-size: 13px; font-weight: 600; transition: 0.15s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .btn-outline:hover { background: #f8fafc; }
+    .btn-dark { background: #334155; color: #fff; }
+    .btn-dark:hover { background: #475569; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-sm { padding: 4px 8px; font-size: 12px; }
+
+    /* 탭 네비게이션 */
+    .nav-tabs {
+      background: #fff; border-bottom: 1px solid var(--border);
+      padding: 0 24px; display: flex; gap: 4px;
+    }
+    .nav-tab {
+      padding: 12px 20px; font-weight: 700; color: var(--muted);
+      border-bottom: 3px solid transparent; cursor: pointer;
+    }
+    .nav-tab.active { color: var(--primary); border-bottom-color: var(--primary); }
+
+    /* 메인 레이아웃 */
+    .container { padding: 18px 24px; max-width: 1600px; margin: 0 auto; }
+    .view-section { display: none; }
+    .view-section.active { display: block; }
+
+    /* 좌우 분할 (차량별 관리) */
+    .split-layout { display: grid; grid-template-columns: 460px 1fr; gap: 18px; align-items: start; }
+    .panel {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    .panel-header {
+      padding: 12px 16px; background: #f8fafc; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; font-weight: 700;
+    }
+
+    /* 검색 & 필터 */
+    .filter-box { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+    .filter-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter-btn {
+      padding: 5px 10px; font-size: 12px; border-radius: 15px;
+      background: #e2e8f0; color: #334155; font-weight: 600;
+    }
+    .filter-btn.active { background: var(--primary); color: #fff; }
+    input[type="text"], input[type="password"], input[type="date"], input[type="number"], select {
+      padding: 7px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; width: 100%;
+    }
+    input:focus, select:focus { outline: 2px solid #93c5fd; border-color: var(--primary); }
+
+    /* 차량 리스트 */
+    .vehicle-list { max-height: calc(100vh - 270px); overflow-y: auto; }
+    .vehicle-item {
+      padding: 10px 16px; border-bottom: 1px solid #e2e8f0; cursor: pointer;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .vehicle-item:hover { background: #f8fafc; }
+    .vehicle-item.selected { background: #eff6ff; border-left: 4px solid var(--primary); }
+    .v-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+    .v-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+    .tag-road { background: #dbeafe; color: #1e40af; }
+    .tag-course { background: #dcfce7; color: #166534; }
+    .tag-test { background: #fef3c7; color: #92400e; }
+
+    /* 우측 상세 & 정비 입력 */
+    .detail-body { padding: 16px; }
+    .info-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+      background: #f8fafc; padding: 12px; border-radius: 6px; border: 1px solid #e2e8f0; margin-bottom: 16px;
+    }
+    .info-cell label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+    .info-cell span { font-weight: 700; font-size: 13px; }
+
+    .maint-form {
+      background: #f8fafc; padding: 14px; border-radius: 6px; border: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .maint-form h3 { font-size: 14px; margin-bottom: 10px; }
+    .form-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+    .form-group label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 4px; color: #475569; }
+
+    /* 테이블 */
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; font-weight: 700; color: #475569; position: sticky; top: 0; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .summary-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 16px; background: #eff6ff; border-radius: 6px; margin-bottom: 14px; font-weight: 700;
+    }
+    .summary-amount { font-size: 18px; color: var(--primary); }
+
+    /* 모달 */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45);
+      z-index: 200; justify-content: center; align-items: center;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: #fff; width: 520px; border-radius: 8px; overflow: hidden;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+    }
+    .modal.modal-sm { width: 380px; }
+    .modal-body { padding: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .modal-body.single-col { grid-template-columns: 1fr; }
+    .modal-footer { padding: 12px 16px; background: #f8fafc; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+    .empty-state { padding: 60px 20px; text-align: center; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<!-- 로그인 화면 -->
+<div id="loginOverlay">
+  <div class="login-box">
+    <h2>🚗 운전학원 차량·정비 관리</h2>
+    <p class="login-sub">등록된 관리자 계정으로 로그인하세요</p>
+    <div class="login-field">
+      <label>아이디</label>
+      <input type="text" id="loginId" placeholder="아이디 입력" autocomplete="username" />
+    </div>
+    <div class="login-field">
+      <label>비밀번호</label>
+      <input type="password" id="loginPw" placeholder="비밀번호 입력" autocomplete="current-password" />
+    </div>
+    <div id="loginError" class="login-error"></div>
+    <button id="btnLogin" class="btn-login">로그인</button>
+  </div>
+</div>
+
+<!-- 메인 앱 -->
+<div id="appRoot" style="display:none;">
+  <header>
+    <h1>
+      🚗 운전학원 차량·정비 통합 관리
+      <span id="dbStatus" class="status-badge">Firebase 연결 중...</span>
+    </h1>
+    <div class="header-actions">
+      <span id="currentUserBadge" class="user-badge"></span>
+      <button id="btnSeedData" class="btn-success" style="display:none;">📥 초기 49대 일괄 등록</button>
+      <button id="btnOpenAddModal" class="btn-primary">+ 신규 차량 등록</button>
+      <button id="btnOpenPwModal" class="btn-dark">🔑 비밀번호 변경</button>
+      <button id="btnLogout" class="btn-outline">로그아웃</button>
+    </div>
+  </header>
+
+  <div class="nav-tabs">
+    <div class="nav-tab active" data-tab="vehicles">차량 검색 및 정비 입력</div>
+    <div class="nav-tab" data-tab="ledger">일별·월별 전체 정비 대장</div>
+  </div>
+
+  <div class="container">
+    <!-- 탭 1: 차량별 관리 -->
+    <div id="tab-vehicles" class="view-section active">
+      <div class="split-layout">
+        <!-- 좌측 차량 목록 -->
+        <div class="panel">
+          <div class="panel-header">
+            <span>차량 목록 (<span id="vehicleCount">0</span>대)</span>
+          </div>
+          <div class="filter-box">
+            <input type="text" id="searchInput" placeholder="주기번호, 차량번호, 차종, 차대번호 검색..." />
+            <div class="filter-row" id="catFilters">
+              <button class="filter-btn active" data-cat="전체">전체</button>
+              <button class="filter-btn" data-cat="도로주행">도로주행</button>
+              <button class="filter-btn" data-cat="장내기능">장내기능</button>
+            </div>
+            <div class="filter-row" id="typeFilters">
+              <button class="filter-btn active" data-type="전체">종별 전체</button>
+              <button class="filter-btn" data-type="2종자동">2종자동</button>
+              <button class="filter-btn" data-type="1종자동">1종자동</button>
+              <button class="filter-btn" data-type="1종수동">1종수동</button>
+            </div>
+          </div>
+          <div id="vehicleList" class="vehicle-list"></div>
+        </div>
+
+        <!-- 우측 선택 차량 상세 및 정비 내역 -->
+        <div class="panel">
+          <div class="panel-header">
+            <span id="detailTitle">차량을 선택하세요</span>
+            <div id="detailActions" style="display:none; gap:6px;">
+              <button id="btnEditVehicle" class="btn-outline btn-sm">차량 정보 수정</button>
+              <button id="btnDeleteVehicle" class="btn-danger btn-sm">삭제</button>
+            </div>
+          </div>
+          <div id="detailEmpty" class="empty-state">
+            왼쪽 목록에서 차량을 클릭하면 상세 정보와 정비 이력을 확인·입력할 수 있습니다.
+          </div>
+          <div id="detailContent" class="detail-body" style="display:none;">
+            <div class="info-grid" id="vehicleInfoGrid"></div>
+
+            <div class="maint-form">
+              <h3>🔧 정비 내역 추가</h3>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label>정비 날짜 *</label>
+                  <input type="date" id="mDate" />
+                </div>
+                <div class="form-group">
+                  <label>주행거리 (km)</label>
+                  <input type="number" id="mMileage" placeholder="예: 45200" />
+                </div>
+                <div class="form-group">
+                  <label>금액 (원) *</label>
+                  <input type="number" id="mCost" placeholder="예: 85000" />
+                </div>
+                <div class="form-group" style="grid-column: span 2;">
+                  <label>정비 내용 *</label>
+                  <input type="text" id="mContent" placeholder="예: 엔진오일 및 에어컨 필터 교체" />
+                </div>
+                <div class="form-group">
+                  <label>정비소</label>
+                  <input type="text" id="mShop" placeholder="예: 블루핸즈" />
+                </div>
+                <div class="form-group" style="grid-column: span 3;">
+                  <label>메모</label>
+                  <input type="text" id="mMemo" placeholder="특이사항, 다음 교체 예정 등" />
+                </div>
+              </div>
+              <div style="text-align:right;">
+                <button id="btnAddMaint" class="btn-primary">정비 내역 저장</button>
+              </div>
+            </div>
+
+            <div class="summary-bar">
+              <span>이 차량 누적 정비 (<span id="vMaintCount">0</span>건)</span>
+              <span class="summary-amount"><span id="vMaintTotal">0</span>원</span>
+            </div>
+
+            <div style="max-height: 360px; overflow-y: auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:95px;">날짜</th>
+                    <th>정비 내용</th>
+                    <th style="width:90px;" class="num">주행거리</th>
+                    <th style="width:100px;" class="num">금액</th>
+                    <th style="width:100px;">정비소</th>
+                    <th>메모</th>
+                    <th style="width:55px;">삭제</th>
+                  </tr>
+                </thead>
+                <tbody id="vMaintTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 탭 2: 일별/월별 전체 정비 대장 -->
+    <div id="tab-ledger" class="view-section">
+      <div class="panel">
+        <div class="panel-header">
+          <span>일별·월별 전체 정비 대장</span>
+          <button id="btnExportCsv" class="btn-success btn-sm">📊 엑셀(CSV) 다운로드</button>
+        </div>
+        <div class="detail-body">
+          <div class="filter-row" style="margin-bottom:14px; align-items:center;">
+            <label style="font-weight:700;">기간 조회:</label>
+            <input type="date" id="ledgerStart" style="width:145px;" />
+            <span>~</span>
+            <input type="date" id="ledgerEnd" style="width:145px;" />
+            <input type="text" id="ledgerJugi" placeholder="주기번호 (정확히)" style="width:130px;" />
+            <input type="text" id="ledgerSearch" placeholder="차량번호, 정비내용, 정비소 검색..." style="width:240px;" />
+            <button id="btnResetLedger" class="btn-outline btn-sm">전체 보기</button>
+          </div>
+
+          <div class="summary-bar">
+            <span>조회된 정비 내역: <span id="ledgerCount">0</span>건</span>
+            <span class="summary-amount">합계: <span id="ledgerTotal">0</span>원</span>
+          </div>
+
+          <div style="max-height: calc(100vh - 320px); overflow-y: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:95px;">날짜</th>
+                  <th style="width:75px;">구분</th>
+                  <th style="width:65px;">주기</th>
+                  <th style="width:100px;">차량번호</th>
+                  <th style="width:110px;">차종</th>
+                  <th>정비 내용</th>
+                  <th style="width:85px;" class="num">주행거리</th>
+                  <th style="width:100px;" class="num">금액</th>
+                  <th style="width:100px;">정비소</th>
+                  <th>메모</th>
+                </tr>
+              </thead>
+              <tbody id="ledgerTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 차량 등록/수정 모달 -->
+<div id="vehicleModal" class="modal-backdrop">
+  <div class="modal">
+    <div class="panel-header">
+      <span id="modalTitle">신규 차량 등록</span>
+      <button id="btnCloseModal" class="btn-outline btn-sm">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>구분 *</label>
+        <select id="fCategory">
+          <option value="도로주행">도로주행</option>
+          <option value="장내기능">장내기능</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>주기번호 *</label>
+        <input type="text" id="fJugi" placeholder="예: 27" />
+      </div>
+      <div class="form-group">
+        <label>차량번호 (도로주행)</label>
+        <input type="text" id="fPlate" placeholder="예: 08오3126" />
+      </div>
+      <div class="form-group">
+        <label>종별 *</label>
+        <input type="text" id="fType" placeholder="예: 2종자동, 1종자동, 1종수동" />
+      </div>
+      <div class="form-group">
+        <label>차종(차명) *</label>
+        <input type="text" id="fModel" placeholder="예: 엑센트, 봉고Ⅲ 운교차" />
+      </div>
+      <div class="form-group">
+        <label>연식</label>
+        <input type="text" id="fYear" placeholder="예: 2025" />
+      </div>
+      <div class="form-group" style="grid-column: span 2;">
+        <label>차대번호</label>
+        <input type="text" id="fVin" placeholder="차대번호 입력" />
+      </div>
+      <div class="form-group">
+        <label>확인일 / 채점기</label>
+        <input type="text" id="fExtra" placeholder="예: 24.04.04 또는 설치" />
+      </div>
+      <div class="form-group">
+        <label>비고 (용도)</label>
+        <input type="text" id="fNote" placeholder="예: 교육용, 시험용" />
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button id="btnCancelModal" class="btn-outline">취소</button>
+      <button id="btnSaveVehicle" class="btn-primary">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 비밀번호 변경 모달 -->
+<div id="pwModal" class="modal-backdrop">
+  <div class="modal modal-sm">
+    <div class="panel-header">
+      <span>🔑 비밀번호 변경</span>
+      <button id="btnClosePwModal" class="btn-outline btn-sm">✕</button>
+    </div>
+    <div class="modal-body single-col">
+      <div class="form-group">
+        <label>현재 비밀번호</label>
+        <input type="password" id="curPw" placeholder="현재 비밀번호 입력" />
+      </div>
+      <div class="form-group">
+        <label>새 비밀번호</label>
+        <input type="password" id="newPw" placeholder="새 비밀번호 입력 (4자 이상)" />
+      </div>
+      <div class="form-group">
+        <label>새 비밀번호 확인</label>
+        <input type="password" id="confirmPw" placeholder="새 비밀번호 다시 입력" />
+      </div>
+      <div id="pwError" style="color:var(--danger); font-size:12px; font-weight:600; min-height:16px;"></div>
+    </div>
+    <div class="modal-footer">
+      <button id="btnCancelPwModal" class="btn-outline">취소</button>
+      <button id="btnSavePw" class="btn-primary">변경 저장</button>
+    </div>
+  </div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {
+    getFirestore, collection, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
+    onSnapshot, query, orderBy, writeBatch
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyD3KPnvBMz14fqe3znaSNxQurJ_mSHG9mY",
+    authDomain: "munseo-aaa76.firebaseapp.com",
+    projectId: "munseo-aaa76",
+    storageBucket: "munseo-aaa76.firebasestorage.app",
+    messagingSenderId: "30162440740",
+    appId: "1:30162440740:web:02d9a78c31e437bcd77eb1",
+    measurementId: "G-8ZR5GW0P10"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+
+  const ALLOWED_USERS = ['admin', '김애란'];
+  let currentUser = null;
+  let dbSubscribed = false;
+
+  async function ensureInitialUsers() {
+    for (const id of ALLOWED_USERS) {
+      const ref = doc(db, 'users', id);
+      const snap = await getDoc(ref);
+      if (!snap.exists()) {
+        await setDoc(ref, { username: id, password: '123456' });
+      }
+    }
+  }
+
+  async function handleLogin() {
+    const id = document.getElementById('loginId').value.trim();
+    const pw = document.getElementById('loginPw').value;
+    const errEl = document.getElementById('loginError');
+    errEl.textContent = '';
+
+    if (!id || !pw) {
+      errEl.textContent = '아이디와 비밀번호를 모두 입력해 주세요.';
+      return;
+    }
+    if (!ALLOWED_USERS.includes(id)) {
+      errEl.textContent = '접속 권한이 없는 아이디입니다.';
+      return;
+    }
+
+    try {
+      await ensureInitialUsers();
+      const snap = await getDoc(doc(db, 'users', id));
+      if (!snap.exists() || snap.data().password !== pw) {
+        errEl.textContent = '비밀번호가 일치하지 않습니다.';
+        return;
+      }
+      enterApp(id);
+    } catch (e) {
+      console.error(e);
+      errEl.textContent = 'DB 연결 오류가 발생했습니다.';
+    }
+  }
+
+  function enterApp(userId) {
+    currentUser = userId;
+    sessionStorage.setItem('carAppUser', userId);
+    document.getElementById('currentUserBadge').textContent = `👤 ${userId}님`;
+    document.getElementById('loginOverlay').style.display = 'none';
+    document.getElementById('appRoot').style.display = 'block';
+    if (!dbSubscribed) {
+      startRealtimeSync();
+      dbSubscribed = true;
+    }
+  }
+
+  const savedUser = sessionStorage.getItem('carAppUser');
+  if (savedUser && ALLOWED_USERS.includes(savedUser)) {
+    enterApp(savedUser);
+  }
+
+  document.getElementById('btnLogin').addEventListener('click', handleLogin);
+  ['loginId', 'loginPw'].forEach(id => {
+    document.getElementById(id).addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') handleLogin();
+    });
+  });
+
+  document.getElementById('btnLogout').addEventListener('click', () => {
+    sessionStorage.removeItem('carAppUser');
+    currentUser = null;
+    document.getElementById('loginId').value = '';
+    document.getElementById('loginPw').value = '';
+    document.getElementById('loginError').textContent = '';
+    document.getElementById('appRoot').style.display = 'none';
+    document.getElementById('loginOverlay').style.display = 'flex';
+  });
+
+  // 비밀번호 변경 모달
+  const pwModal = document.getElementById('pwModal');
+  const closePwModal = () => {
+    pwModal.classList.remove('open');
+    document.getElementById('curPw').value = '';
+    document.getElementById('newPw').value = '';
+    document.getElementById('confirmPw').value = '';
+    document.getElementById('pwError').textContent = '';
+  };
+
+  document.getElementById('btnOpenPwModal').addEventListener('click', () => pwModal.classList.add('open'));
+  document.getElementById('btnClosePwModal').addEventListener('click', closePwModal);
+  document.getElementById('btnCancelPwModal').addEventListener('click', closePwModal);
+
+  document.getElementById('btnSavePw').addEventListener('click', async () => {
+    const curPw = document.getElementById('curPw').value;
+    const newPw = document.getElementById('newPw').value;
+    const confirmPw = document.getElementById('confirmPw').value;
+    const errEl = document.getElementById('pwError');
+    errEl.textContent = '';
+
+    if (!curPw || !newPw || !confirmPw) {
+      errEl.textContent = '모든 항목을 입력해 주세요.';
+      return;
+    }
+    if (newPw.length < 4) {
+      errEl.textContent = '새 비밀번호는 4자 이상으로 입력해 주세요.';
+      return;
+    }
+    if (newPw !== confirmPw) {
+      errEl.textContent = '새 비밀번호가 서로 일치하지 않습니다.';
+      return;
+    }
+
+    const userRef = doc(db, 'users', currentUser);
+    const snap = await getDoc(userRef);
+    if (!snap.exists() || snap.data().password !== curPw) {
+      errEl.textContent = '현재 비밀번호가 올바르지 않습니다.';
+      return;
+    }
+
+    await updateDoc(userRef, { password: newPw });
+    alert('비밀번호가 변경되었습니다.');
+    closePwModal();
+  });
+
+  // 상태 변수
+  let vehicles = [];
+  let maintLogs = [];
+  let selectedVehicleId = null;
+  let editingVehicleId = null;
+  let filterCat = '전체';
+  let filterType = '전체';
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  document.getElementById('mDate').value = todayStr;
+
+  // 초기 49대 데이터 (도로주행 1종보통 -> 1종수동으로 통합)
+  const INITIAL_VEHICLES = [
+    { category:'도로주행', jugi:'27', plate:'08오3126', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU304001', extra:'24.04.04', note:'교육용' },
+    { category:'도로주행', jugi:'28', plate:'16머4072', type:'2종자동', model:'엑센트', year:'2013', vin:'KMHCT41CBEU530254', extra:'25.09.02', note:'교육용' },
+    { category:'도로주행', jugi:'33', plate:'14거9050', type:'2종자동', model:'엑센트', year:'2019', vin:'KMHCS41BEKU474215', extra:'25.11.11', note:'교육용' },
+    { category:'도로주행', jugi:'34', plate:'04거0484', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU220266', extra:'24.05.23', note:'교육용' },
+    { category:'도로주행', jugi:'37', plate:'09소0763', type:'2종자동', model:'프라이드', year:'2016', vin:'KNADL412BGS015595', extra:'24.05.23', note:'시험용(예비)' },
+    { category:'도로주행', jugi:'38', plate:'351더4813', type:'2종자동', model:'프라이드', year:'2016', vin:'KNADL412BGS084479', extra:'25.01.24', note:'교육용' },
+    { category:'도로주행', jugi:'39', plate:'351더4815', type:'2종자동', model:'프라이드', year:'2016', vin:'KNADL412BGS084483', extra:'25.01.24', note:'교육용' },
+    { category:'도로주행', jugi:'40', plate:'230주4827', type:'2종자동', model:'베뉴', year:'2025', vin:'KMHRC813ETU410750', extra:'2025.7.', note:'교육용' },
+    { category:'도로주행', jugi:'42', plate:'230주4887', type:'2종자동', model:'베뉴', year:'2025', vin:'KMHRC813ETU410932', extra:'2025.7.', note:'시험용' },
+    { category:'도로주행', jugi:'43', plate:'32더9163', type:'2종자동', model:'엑센트', year:'2013', vin:'KMHCT41CBCU407974', extra:'25.09.15', note:'교육용' },
+    { category:'도로주행', jugi:'45', plate:'38오0622', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU162519', extra:'24.05.23', note:'교육용' },
+    { category:'도로주행', jugi:'47', plate:'170누4203', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496959', extra:'26.8.03', note:'시험용' },
+    { category:'도로주행', jugi:'48', plate:'170누4253', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496913', extra:'26.8.03', note:'교육용' },
+    { category:'도로주행', jugi:'49', plate:'170누4280', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496876', extra:'26.8.03', note:'교육용' },
+    { category:'도로주행', jugi:'53', plate:'170누4282', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496831', extra:'26.8.03', note:'교육용' },
+    { category:'도로주행', jugi:'54', plate:'170누4298', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496847', extra:'26.8.03', note:'교육용' },
+    { category:'도로주행', jugi:'11', plate:'90조4126', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2019', vin:'KNCSJX76AKK265269', extra:'24.05.23', note:'교육용' },
+    { category:'도로주행', jugi:'12', plate:'90조4167', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2019', vin:'KNCSJX76AKK266506', extra:'24.05.23', note:'교육용' },
+    { category:'도로주행', jugi:'13', plate:'93서9102', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2016', vin:'KNCSJX76AKK060858', extra:'24.05.23', note:'시험용' },
+    { category:'도로주행', jugi:'15', plate:'90보2389', type:'1종수동', model:'포터', year:'2015', vin:'KMFZCX7KAGU221410', extra:'25.10.28', note:'교육용' },
+    { category:'도로주행', jugi:'100', plate:'811마8251', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2024', vin:'KNCSJY78BSK815461', extra:'24.09.02', note:'시험용' },
+    { category:'도로주행', jugi:'101', plate:'811마8295', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2024', vin:'KNCSJY78BSK815462', extra:'24.09.02', note:'시험용' },
+    { category:'도로주행', jugi:'102', plate:'811마8257', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813043', extra:'24.08.14', note:'교육용' },
+    { category:'도로주행', jugi:'103', plate:'811마8270', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813033', extra:'24.08.14', note:'교육용' },
+    { category:'도로주행', jugi:'105', plate:'811마8207', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813042', extra:'24.08.14', note:'교육용' },
+    { category:'도로주행', jugi:'106', plate:'811마8201', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813040', extra:'24.08.14', note:'교육용' },
+    { category:'도로주행', jugi:'107', plate:'811마8209', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813047', extra:'24.08.14', note:'교육용' },
+    { category:'장내기능', jugi:'1', plate:'', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2019', vin:'KNCSJX76AKK378427', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'2', plate:'', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2012', vin:'KNCSJX76ACK691432', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'16', plate:'', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2012', vin:'KNCSJX76ACK691428', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'17', plate:'', type:'1종수동', model:'포터', year:'2015', vin:'KMFZCX7KAFU182750', extra:'미설치', note:'교육용' },
+    { category:'장내기능', jugi:'3', plate:'', type:'1종자동(8254)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK812227', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'5', plate:'', type:'1종자동(8205)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK812221', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'6', plate:'', type:'1종자동(8265)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813034', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'7', plate:'', type:'1종자동(8269)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813650', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'8', plate:'', type:'1종자동(8243)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813651', extra:'미설치', note:'교육용' },
+    { category:'장내기능', jugi:'9', plate:'', type:'1종자동(8247)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813038', extra:'미설치', note:'교육용' },
+    { category:'장내기능', jugi:'19', plate:'', type:'2종자동', model:'엑센트', year:'2019', vin:'KMHCS41BEKU480728', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'20', plate:'', type:'2종자동', model:'엑센트', year:'2019', vin:'KMHCS41BEKU481689', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'21', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU129674', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'22', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU303699', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'23', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU220628', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'24', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU129673', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'25', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU303684', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'26', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU303681', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'29', plate:'', type:'2종자동', model:'엑센트', year:'2011', vin:'KMHCS41CBBU142659', extra:'미설치', note:'교육용' },
+    { category:'장내기능', jugi:'31', plate:'', type:'2종자동', model:'엑센트', year:'2011', vin:'KMHCS41CBBU142680', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'32', plate:'', type:'2종자동', model:'엑센트', year:'2011', vin:'KMHCS41CBBU142682', extra:'설치', note:'교육용' },
+    { category:'장내기능', jugi:'46', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU162387', extra:'설치', note:'교육용' }
+  ];
+
+  // Firestore 실시간 구독
+  function startRealtimeSync() {
+    const statusEl = document.getElementById('dbStatus');
+    onSnapshot(collection(db, 'vehicles'), (snap) => {
+      statusEl.textContent = 'Firebase 연결됨';
+      statusEl.classList.add('ok');
+
+      // 기존 DB에 '1종보통'으로 남아있는 차량이 있으면 자동으로 '1종수동'으로 변경
+      const toMigrate = snap.docs.filter(d => d.data().type === '1종보통');
+      if (toMigrate.length > 0) {
+        const batch = writeBatch(db);
+        toMigrate.forEach(d => batch.update(d.ref, { type: '1종수동' }));
+        batch.commit();
+      }
+
+      vehicles = snap.docs.map(d => {
+        const data = d.data();
+        if (data.type === '1종보통') data.type = '1종수동';
+        return { id: d.id, ...data };
+      });
+      vehicles.sort((a, b) => Number(a.jugi) - Number(b.jugi));
+      document.getElementById('btnSeedData').style.display = vehicles.length === 0 ? 'inline-block' : 'none';
+      renderVehicleList();
+      renderVehicleDetail();
+      renderLedger();
+    }, (err) => {
+      statusEl.textContent = 'DB 연결 오류 (규칙 확인)';
+      console.error(err);
+    });
+
+    onSnapshot(query(collection(db, 'maintenance'), orderBy('date', 'desc')), (snap) => {
+      maintLogs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderVehicleDetail();
+      renderLedger();
+    });
+  }
+
+  // 초기 49대 일괄 등록
+  document.getElementById('btnSeedData').addEventListener('click', async () => {
+    if (!confirm('사진 속 도로주행(27대) + 장내기능(22대) 총 49대를 DB에 일괄 등록할까요?')) return;
+    const batch = writeBatch(db);
+    INITIAL_VEHICLES.forEach(v => {
+      const ref = doc(collection(db, 'vehicles'));
+      batch.set(ref, v);
+    });
+    await batch.commit();
+    alert('49대 차량이 모두 등록되었습니다.');
+  });
+
+  // 차량 목록 렌더링
+  function renderVehicleList() {
+    const q = document.getElementById('searchInput').value.trim().toLowerCase();
+    const isShortNum = /^\d{1,3}$/.test(q); // 1~3자리 숫자만 입력 시 주기번호 정확 일치
+
+    const filtered = vehicles.filter(v => {
+      if (filterCat !== '전체' && v.category !== filterCat) return false;
+      if (filterType !== '전체' && !v.type.includes(filterType)) return false;
+      if (q) {
+        if (isShortNum) {
+          if (String(v.jugi).trim() !== q) return false;
+        } else {
+          const hay = `${v.jugi} ${v.plate} ${v.model} ${v.type} ${v.vin} ${v.note}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+      }
+      return true;
+    });
+
+    document.getElementById('vehicleCount').textContent = filtered.length;
+    const listEl = document.getElementById('vehicleList');
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="empty-state">검색 결과가 없습니다.</div>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(v => `
+      <div class="vehicle-item ${v.id === selectedVehicleId ? 'selected' : ''}" data-id="${v.id}">
+        <div>
+          <div class="v-title">
+            <span class="tag ${v.category === '도로주행' ? 'tag-road' : 'tag-course'}">${v.category}</span>
+            <span>주기 ${v.jugi}번</span>
+            ${v.plate ? `<span>(${v.plate})</span>` : ''}
+          </div>
+          <div class="v-sub">${v.type} · ${v.model} (${v.year}년) · ${v.vin}</div>
+        </div>
+        ${v.note && v.note.includes('시험') ? `<span class="tag tag-test">${v.note}</span>` : ''}
+      </div>
+    `).join('');
+
+    listEl.querySelectorAll('.vehicle-item').forEach(el => {
+      el.addEventListener('click', () => {
+        selectedVehicleId = el.dataset.id;
+        renderVehicleList();
+        renderVehicleDetail();
+      });
+    });
+  }
+
+  // 선택 차량 상세 및 정비 이력 렌더링
+  function renderVehicleDetail() {
+    const v = vehicles.find(x => x.id === selectedVehicleId);
+    const emptyEl = document.getElementById('detailEmpty');
+    const contentEl = document.getElementById('detailContent');
+    const actionsEl = document.getElementById('detailActions');
+
+    if (!v) {
+      document.getElementById('detailTitle').textContent = '차량을 선택하세요';
+      emptyEl.style.display = 'block';
+      contentEl.style.display = 'none';
+      actionsEl.style.display = 'none';
+      return;
+    }
+
+    document.getElementById('detailTitle').textContent =
+      `[${v.category}] 주기 ${v.jugi}번 ${v.plate ? '- ' + v.plate : ''} (${v.model})`;
+    emptyEl.style.display = 'none';
+    contentEl.style.display = 'block';
+    actionsEl.style.display = 'flex';
+
+    document.getElementById('vehicleInfoGrid').innerHTML = `
+      <div class="info-cell"><label>구분</label><span>${v.category}</span></div>
+      <div class="info-cell"><label>주기번호</label><span>${v.jugi}</span></div>
+      <div class="info-cell"><label>차량번호</label><span>${v.plate || '-'}</span></div>
+      <div class="info-cell"><label>종별</label><span>${v.type}</span></div>
+      <div class="info-cell"><label>차종(차명)</label><span>${v.model}</span></div>
+      <div class="info-cell"><label>연식</label><span>${v.year}</span></div>
+      <div class="info-cell"><label>${v.category === '도로주행' ? '확인일' : '채점기'}</label><span>${v.extra || '-'}</span></div>
+      <div class="info-cell"><label>비고</label><span>${v.note || '-'}</span></div>
+      <div class="info-cell" style="grid-column: span 4;"><label>차대번호</label><span>${v.vin || '-'}</span></div>
+    `;
+
+    const logs = maintLogs.filter(m => m.vehicleId === v.id);
+    const total = logs.reduce((s, m) => s + (Number(m.cost) || 0), 0);
+    document.getElementById('vMaintCount').textContent = logs.length;
+    document.getElementById('vMaintTotal').textContent = total.toLocaleString();
+
+    const tbody = document.getElementById('vMaintTable');
+    if (logs.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#94a3b8;padding:24px;">등록된 정비 내역이 없습니다.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = logs.map(m => `
+      <tr>
+        <td>${m.date}</td>
+        <td><strong>${m.content}</strong></td>
+        <td class="num">${m.mileage ? Number(m.mileage).toLocaleString() + 'km' : '-'}</td>
+        <td class="num"><strong>${Number(m.cost).toLocaleString()}원</strong></td>
+        <td>${m.shop || '-'}</td>
+        <td>${m.memo || '-'}</td>
+        <td><button class="btn-danger btn-sm del-maint" data-id="${m.id}">삭제</button></td>
+      </tr>
+    `).join('');
+
+    tbody.querySelectorAll('.del-maint').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (confirm('이 정비 내역을 삭제할까요?')) {
+          await deleteDoc(doc(db, 'maintenance', btn.dataset.id));
+        }
+      });
+    });
+  }
+
+  // 정비 내역 추가
+  document.getElementById('btnAddMaint').addEventListener('click', async () => {
+    if (!selectedVehicleId) return;
+    const date = document.getElementById('mDate').value;
+    const content = document.getElementById('mContent').value.trim();
+    const cost = Number(document.getElementById('mCost').value);
+    const mileage = document.getElementById('mMileage').value.trim();
+    const shop = document.getElementById('mShop').value.trim();
+    const memo = document.getElementById('mMemo').value.trim();
+
+    if (!date || !content || isNaN(cost)) {
+      alert('날짜, 정비 내용, 금액을 입력해 주세요.');
+      return;
+    }
+
+    await addDoc(collection(db, 'maintenance'), {
+      vehicleId: selectedVehicleId,
+      date, content, cost, mileage, shop, memo,
+      writer: currentUser,
+      createdAt: Date.now()
+    });
+
+    document.getElementById('mContent').value = '';
+    document.getElementById('mCost').value = '';
+    document.getElementById('mMileage').value = '';
+    document.getElementById('mShop').value = '';
+    document.getElementById('mMemo').value = '';
+  });
+
+  // 전체 정비 대장 필터링
+  function getFilteredLedger() {
+    const s = document.getElementById('ledgerStart').value;
+    const e = document.getElementById('ledgerEnd').value;
+    const jugiQ = document.getElementById('ledgerJugi').value.trim();
+    const q = document.getElementById('ledgerSearch').value.trim().toLowerCase();
+    const isShortNum = /^\d{1,3}$/.test(q);
+
+    return maintLogs.map(m => {
+      const v = vehicles.find(x => x.id === m.vehicleId) || {};
+      return { ...m, v };
+    }).filter(item => {
+      if (s && item.date < s) return false;
+      if (e && item.date > e) return false;
+      if (jugiQ && String(item.v.jugi || '').trim() !== jugiQ) return false;
+      if (q) {
+        if (isShortNum) {
+          if (String(item.v.jugi || '').trim() !== q) return false;
+        } else {
+          const hay = `${item.v.plate||''} ${item.v.model||''} ${item.content} ${item.shop||''} ${item.memo||''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+      }
+      return true;
+    });
+  }
+
+  function renderLedger() {
+    const rows = getFilteredLedger();
+    const total = rows.reduce((sum, r) => sum + (Number(r.cost) || 0), 0);
+    document.getElementById('ledgerCount').textContent = rows.length;
+    document.getElementById('ledgerTotal').textContent = total.toLocaleString();
+
+    const tbody = document.getElementById('ledgerTable');
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;color:#94a3b8;padding:30px;">조회된 정비 내역이 없습니다.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = rows.map(r => `
+      <tr>
+        <td>${r.date}</td>
+        <td>${r.v.category || '-'}</td>
+        <td>${r.v.jugi || '-'}</td>
+        <td>${r.v.plate || '-'}</td>
+        <td>${r.v.model || '-'}</td>
+        <td><strong>${r.content}</strong></td>
+        <td class="num">${r.mileage ? Number(r.mileage).toLocaleString() : '-'}</td>
+        <td class="num"><strong>${Number(r.cost).toLocaleString()}원</strong></td>
+        <td>${r.shop || '-'}</td>
+        <td>${r.memo || '-'}</td>
+      </tr>
+    `).join('');
+  }
+
+  // 엑셀(CSV) 다운로드
+  document.getElementById('btnExportCsv').addEventListener('click', () => {
+    const rows = getFilteredLedger();
+    if (rows.length === 0) return alert('다운로드할 내역이 없습니다.');
+    const header = ['날짜','구분','주기번호','차량번호','차종','정비내용','주행거리(km)','금액(원)','정비소','메모'];
+    const csvLines = [header.join(',')];
+    rows.forEach(r => {
+      const line = [
+        r.date, r.v.category||'', r.v.jugi||'', r.v.plate||'', r.v.model||'',
+        `"${(r.content||'').replace(/"/g,'""')}"`, r.mileage||'', r.cost||0,
+        `"${(r.shop||'').replace(/"/g,'""')}"`, `"${(r.memo||'').replace(/"/g,'""')}"`
+      ];
+      csvLines.push(line.join(','));
+    });
+    const blob = new Blob(['\uFEFF' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `운전학원_정비대장_${todayStr}.csv`;
+    a.click();
+  });
+
+  // 차량 등록/수정 모달
+  const modal = document.getElementById('vehicleModal');
+  function openModal(v = null) {
+    editingVehicleId = v ? v.id : null;
+    document.getElementById('modalTitle').textContent = v ? '차량 정보 수정' : '신규 차량 등록';
+    document.getElementById('fCategory').value = v ? v.category : '도로주행';
+    document.getElementById('fJugi').value = v ? v.jugi : '';
+    document.getElementById('fPlate').value = v ? (v.plate || '') : '';
+    document.getElementById('fType').value = v ? v.type : '';
+    document.getElementById('fModel').value = v ? v.model : '';
+    document.getElementById('fYear').value = v ? (v.year || '') : '';
+    document.getElementById('fVin').value = v ? (v.vin || '') : '';
+    document.getElementById('fExtra').value = v ? (v.extra || '') : '';
+    document.getElementById('fNote').value = v ? (v.note || '') : '교육용';
+    modal.classList.add('open');
+  }
+  const closeModal = () => modal.classList.remove('open');
+
+  document.getElementById('btnOpenAddModal').addEventListener('click', () => openModal());
+  document.getElementById('btnEditVehicle').addEventListener('click', () => {
+    const v = vehicles.find(x => x.id === selectedVehicleId);
+    if (v) openModal(v);
+  });
+  document.getElementById('btnCloseModal').addEventListener('click', closeModal);
+  document.getElementById('btnCancelModal').addEventListener('click', closeModal);
+
+  document.getElementById('btnSaveVehicle').addEventListener('click', async () => {
+    const data = {
+      category: document.getElementById('fCategory').value,
+      jugi: document.getElementById('fJugi').value.trim(),
+      plate: document.getElementById('fPlate').value.trim(),
+      type: document.getElementById('fType').value.trim(),
+      model: document.getElementById('fModel').value.trim(),
+      year: document.getElementById('fYear').value.trim(),
+      vin: document.getElementById('fVin').value.trim(),
+      extra: document.getElementById('fExtra').value.trim(),
+      note: document.getElementById('fNote').value.trim()
+    };
+    if (!data.jugi || !data.type || !data.model) return alert('주기번호, 종별, 차종은 필수입니다.');
+
+    if (editingVehicleId) {
+      await updateDoc(doc(db, 'vehicles', editingVehicleId), data);
+    } else {
+      await addDoc(collection(db, 'vehicles'), data);
+    }
+    closeModal();
+  });
+
+  document.getElementById('btnDeleteVehicle').addEventListener('click', async () => {
+    if (!selectedVehicleId) return;
+    if (!confirm('이 차량을 삭제할까요?')) return;
+    await deleteDoc(doc(db, 'vehicles', selectedVehicleId));
+    selectedVehicleId = null;
+  });
+
+  // 이벤트 바인딩 (필터, 탭, 검색)
+  document.getElementById('searchInput').addEventListener('input', renderVehicleList);
+  document.querySelectorAll('#catFilters .filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#catFilters .filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      filterCat = btn.dataset.cat;
+      renderVehicleList();
+    });
+  });
+  document.querySelectorAll('#typeFilters .filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#typeFilters .filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      filterType = btn.dataset.type;
+      renderVehicleList();
+    });
+  });
+  document.querySelectorAll('.nav-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('tab-' + tab.dataset.tab).classList.add('active');
+    });
+  });
+  ['ledgerStart', 'ledgerEnd', 'ledgerJugi', 'ledgerSearch'].forEach(id => {
+    document.getElementById(id).addEventListener('input', renderLedger);
+  });
+  document.getElementById('btnResetLedger').addEventListener('click', () => {
+    document.getElementById('ledgerStart').value = '';
+    document.getElementById('ledgerEnd').value = '';
+    document.getElementById('ledgerJugi').value = '';
+    document.getElementById('ledgerSearch').value = '';
+    renderLedger();
+  });
+</script>
+</body>
+</html>
