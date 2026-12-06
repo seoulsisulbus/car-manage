@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>북부신진자동차 주간 교육일정</title>
+  <!-- 서식 포함 진짜 엑셀(.xlsx) 생성 라이브러리 -->
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
   <style>
     :root {
       --primary: #2563eb;
@@ -16,7 +18,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
     body { background: var(--bg); color: var(--text); font-size: 13px; }
 
-    /* 상단 컨트롤 바 (인쇄 시 숨김) */
+    /* 상단 컨트롤 바 */
     .toolbar {
       background: #1e293b; color: #fff; padding: 12px 20px;
       display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
@@ -49,7 +51,7 @@
       border-bottom: 1px solid #bfdbfe; display: flex; justify-content: space-between; align-items: center;
     }
 
-    /* 인쇄 영역 (A4 가로 비율) */
+    /* 화면 미리보기 영역 */
     .sheet-wrap { padding: 16px; display: flex; justify-content: center; }
     .sheet {
       background: #fff; width: 297mm; min-height: 200mm; padding: 8mm 8mm 6mm 8mm;
@@ -62,7 +64,6 @@
     .sheet-title { font-size: 22px; font-weight: 800; letter-spacing: 1px; }
     .sheet-period { font-size: 16px; font-weight: 700; color: #334155; }
 
-    /* 2단 분할 레이아웃 */
     .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
 
     table {
@@ -80,23 +81,17 @@
     th.sun { background: #fee2e2; color: #b91c1c; }
 
     .name-cell { font-weight: 700; position: relative; color: #0f172a; background: #ffffff; }
-    .bg-regular { background: #c5d9f1 !important; } /* 정규직 (연파랑) */
+    .bg-regular { background: #c5d9f1 !important; }
 
-    /* 상태별 셀 스타일 */
     .sched-cell { cursor: pointer; user-select: none; font-weight: 600; font-size: 12.5px; }
     .sched-cell:hover { outline: 2px solid #3b82f6; outline-offset: -2px; }
     .st-off { background: #e2e8f0; color: #334155; }
     .st-extra { background: #ffedd5; color: #c2410c; font-weight: 700; }
     .st-work { background: #dbeafe; color: #1e40af; }
     .st-alt { background: #fef9c3; color: #a16207; }
-    /* 파트 근무조 빈칸 빗금 */
     .st-part-empty {
       background: repeating-linear-gradient(
-        -45deg,
-        #ffffff,
-        #ffffff 5px,
-        #94a3b8 5px,
-        #94a3b8 6px
+        -45deg, #ffffff, #ffffff 5px, #94a3b8 5px, #94a3b8 6px
       );
     }
 
@@ -117,38 +112,16 @@
     .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
     .modal-footer { padding: 10px 16px; background: #f8fafc; border-top: 1px solid #cbd5e1; display: flex; justify-content: flex-end; gap: 8px; }
 
-    /* 인쇄 전용 스타일 (정수 1px 균일 테두리 + 빗금 침범 방지 + A4 가로 1장 자동 맞춤) */
     @page { size: A4 landscape; margin: 5mm; }
     @media print {
       * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
       body { background: #fff; }
       .toolbar, .guide-bar, .del-inst-btn { display: none !important; }
       .sheet-wrap { padding: 0; }
-      .sheet {
-        width: 100%; min-height: auto; height: 198mm; padding: 0;
-        box-shadow: none; overflow: hidden; page-break-after: avoid;
-      }
-      .sheet-header { padding-bottom: 3px; margin-bottom: 5px; border-bottom: 2px solid #1e293b; }
-      .sheet-title { font-size: 19px; }
-      .sheet-period { font-size: 14px; }
-      .two-col { break-inside: avoid; page-break-inside: avoid; gap: 6mm; }
-      table {
-        font-size: var(--print-font);
-        border-collapse: separate !important;
-        border-spacing: 0 !important;
-        border-top: 1px solid #1e293b !important;
-        border-left: 1px solid #1e293b !important;
-      }
-      th, td {
-        border-right: 1px solid #1e293b !important;
-        border-bottom: 1px solid #1e293b !important;
-        border-top: none !important;
-        border-left: none !important;
-        background-clip: padding-box !important;
-      }
+      .sheet { width: 100%; min-height: auto; height: 198mm; padding: 0; box-shadow: none; overflow: hidden; }
+      th { height: 32px; font-size: var(--print-font); }
+      td { height: var(--print-row-h); font-size: var(--print-font); }
       .name-cell { position: static !important; }
-      th { height: 32px; font-size: var(--print-font); padding: 1px; }
-      td { height: var(--print-row-h); font-size: var(--print-font); padding: 1px; }
     }
   </style>
 </head>
@@ -166,14 +139,14 @@
   <div class="toolbar-right">
     <button id="btnAddInst" class="btn-primary">+ 강사 추가</button>
     <button id="btnToggleEdit" class="btn-dark">강사 삭제모드</button>
-    <button id="btnExportExcel" class="btn-excel">📊 엑셀 다운로드</button>
-    <button id="btnPrint" class="btn-success">🖨️ A4 1장 인쇄</button>
+    <button id="btnExportExcel" class="btn-excel">📊 서식 엑셀(.xlsx) 받기</button>
+    <button id="btnPrint" class="btn-success">🖨️ 웹 바로 인쇄</button>
     <button id="btnBackCar" class="btn-outline">🚗 차량 관리로</button>
   </div>
 </div>
 
 <div class="guide-bar">
-  <span>💡 <strong>사용법:</strong> 칸 <strong>한 번 클릭</strong> = 휴무/특근/근무 순환 변경 · <strong>더블클릭</strong> = 직접 입력 (예: 10/5 대체) · 변경 시 자동 저장됩니다.</span>
+  <span>💡 <strong>사용법:</strong> 칸 <strong>클릭</strong> = 휴무/특근/근무 변경 · <strong>더블클릭</strong> = 직접 입력 · 깔끔한 출력은 <strong>[📊 서식 엑셀(.xlsx) 받기]</strong> 후 엑셀에서 인쇄하세요.</span>
   <span id="saveMsg" style="font-weight:700;"></span>
 </div>
 
@@ -185,7 +158,6 @@
     </div>
 
     <div class="two-col">
-      <!-- 왼쪽 표 -->
       <table>
         <colgroup>
           <col style="width:74px;" />
@@ -195,7 +167,6 @@
         <tbody id="tbodyLeft"></tbody>
       </table>
 
-      <!-- 오른쪽 표 -->
       <table>
         <colgroup>
           <col style="width:74px;" />
@@ -362,9 +333,8 @@
     setTimeout(() => msg.textContent = '', 1200);
   }
 
-  function getNameBgClass(inst) {
-    if (inst.color === 'bg-regular' || REGULAR_NAMES.includes(inst.name)) return 'bg-regular';
-    return '';
+  function isRegular(inst) {
+    return inst.color === 'bg-regular' || REGULAR_NAMES.includes(inst.name);
   }
 
   function getCellClass(val, isPart) {
@@ -390,7 +360,7 @@
   function buildInstRow(inst) {
     const vals = weekData[inst.id] || ['','','','','','',''];
     const isPart = inst.group === '도로파트';
-    const bgCls = getNameBgClass(inst);
+    const bgCls = isRegular(inst) ? 'bg-regular' : '';
 
     let html = `<tr>
       <td class="name-cell ${bgCls}">
@@ -415,8 +385,6 @@
     document.getElementById('theadRight').innerHTML = headerHtml;
 
     const splitIdx = Math.ceil(instructors.length / 2);
-
-    // 정수 px 단위로 행 높이 자동 계산 (선 굵기 들쭉날쭉 방지 + A4 1장 맞춤)
     const maxRows = Math.max(1, splitIdx);
     const autoRowPx = Math.min(31, Math.floor(648 / maxRows));
     const autoFontPx = autoRowPx < 22 ? 10 : (autoRowPx < 26 ? 11 : 12);
@@ -468,22 +436,146 @@
     });
   }
 
-  document.getElementById('btnExportExcel').addEventListener('click', () => {
+  // 서식 포함 진짜 엑셀(.xlsx) 다운로드 (A4 가로 1장 맞춤)
+  document.getElementById('btnExportExcel').addEventListener('click', async () => {
     const mon = weekInput.value;
+    const sun = addDays(mon, 6);
+    const periodStr = `(${mon.replace(/-/g,'.')}. ~ ${sun.replace(/-/g,'.')}.)`;
     const days = ['월','화','수','목','금','토','일'];
-    const header = ['성명', ...days.map((d, i) => `${d}(${addDays(mon, i).slice(5)})`)];
-    const lines = [header.join(',')];
 
-    instructors.forEach(inst => {
-      const vals = weekData[inst.id] || ['','','','','','',''];
-      const row = [inst.name, ...vals.map(v => `"${(v || '').replace(/"/g, '""')}"`)];
-      lines.push(row.join(','));
+    const wb = new window.ExcelJS.Workbook();
+    const ws = wb.addWorksheet('주간교육일정', {
+      pageSetup: {
+        paperSize: 9, // A4
+        orientation: 'landscape',
+        fitToPage: true,
+        fitToWidth: 1,
+        fitToHeight: 1,
+        horizontalCentered: true,
+        verticalCentered: true,
+        margins: { left: 0.25, right: 0.25, top: 0.3, bottom: 0.3, header: 0.1, footer: 0.1 }
+      }
     });
 
-    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    // 열 너비 설정 (A~H: 왼쪽 표, I: 가운데 여백, J~Q: 오른쪽 표)
+    ws.columns = [
+      { width: 10 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 },
+      { width: 2.5 },
+      { width: 10 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 }, { width: 8.5 }
+    ];
+
+    // 1행: 제목 + 기간
+    ws.mergeCells('A1:H1');
+    ws.getCell('A1').value = '북부신진자동차 주간 교육일정';
+    ws.getCell('A1').font = { name: '맑은 고딕', size: 16, bold: true };
+    ws.getCell('A1').alignment = { vertical: 'middle', horizontal: 'left' };
+
+    ws.mergeCells('J1:Q1');
+    ws.getCell('J1').value = periodStr;
+    ws.getCell('J1').font = { name: '맑은 고딕', size: 13, bold: true };
+    ws.getCell('J1').alignment = { vertical: 'middle', horizontal: 'right' };
+    ws.getRow(1).height = 28;
+
+    const thinBorder = {
+      top: { style: 'thin', color: { argb: 'FF334155' } },
+      left: { style: 'thin', color: { argb: 'FF334155' } },
+      bottom: { style: 'thin', color: { argb: 'FF334155' } },
+      right: { style: 'thin', color: { argb: 'FF334155' } }
+    };
+
+    // 2행: 요일 헤더 (왼쪽 A2:H2, 오른쪽 J2:Q2)
+    ws.getRow(2).height = 28;
+    [1, 10].forEach(startCol => {
+      const nameHeader = ws.getCell(2, startCol);
+      nameHeader.value = '성명';
+      nameHeader.font = { name: '맑은 고딕', size: 10, bold: true };
+      nameHeader.alignment = { vertical: 'middle', horizontal: 'center' };
+      nameHeader.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+      nameHeader.border = thinBorder;
+
+      for (let i = 0; i < 7; i++) {
+        const ds = addDays(mon, i).slice(5).replace('-', '/');
+        const cell = ws.getCell(2, startCol + 1 + i);
+        cell.value = `${days[i]}\n${ds}`;
+        cell.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
+        cell.border = thinBorder;
+        if (i === 5) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+          cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1D4ED8' } };
+        } else if (i === 6) {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEE2E2' } };
+          cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FFB91C1C' } };
+        } else {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+          cell.font = { name: '맑은 고딕', size: 10, bold: true };
+        }
+      }
+    });
+
+    // 데이터 행 채우기
+    const splitIdx = Math.ceil(instructors.length / 2);
+    const leftList = instructors.slice(0, splitIdx);
+    const rightList = instructors.slice(splitIdx);
+    const rowCount = Math.max(leftList.length, rightList.length);
+
+    function fillInstRow(rowNum, startCol, inst) {
+      if (!inst) return;
+      const vals = weekData[inst.id] || ['','','','','','',''];
+      const isPart = inst.group === '도로파트';
+
+      const nameCell = ws.getCell(rowNum, startCol);
+      nameCell.value = inst.name;
+      nameCell.font = { name: '맑은 고딕', size: 10, bold: true };
+      nameCell.alignment = { vertical: 'middle', horizontal: 'center' };
+      nameCell.border = thinBorder;
+      if (isRegular(inst)) {
+        nameCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC5D9F1' } };
+      }
+
+      for (let d = 0; d < 7; d++) {
+        const v = vals[d] || '';
+        const cell = ws.getCell(rowNum, startCol + 1 + d);
+        cell.value = v;
+        cell.alignment = { vertical: 'middle', horizontal: 'center' };
+        cell.font = { name: '맑은 고딕', size: 10, bold: v !== '' };
+
+        if (!v && isPart) {
+          // 파트 근무조 빈칸: 깔끔한 대각선 빗금
+          cell.border = {
+            ...thinBorder,
+            diagonal: { up: true, down: false, style: 'thin', color: { argb: 'FF64748B' } }
+          };
+        } else {
+          cell.border = thinBorder;
+          if (v.includes('휴무')) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+            cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF334155' } };
+          } else if (v.includes('특근')) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFEDD5' } };
+            cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FFC2410C' } };
+          } else if (v.includes('근무')) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
+            cell.font = { name: '맑은 고딕', size: 10, bold: true, color: { argb: 'FF1E40AF' } };
+          } else if (v) {
+            cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF9C3' } };
+            cell.font = { name: '맑은 고딕', size: 9.5, bold: true, color: { argb: 'FFA16207' } };
+          }
+        }
+      }
+    }
+
+    for (let r = 0; r < rowCount; r++) {
+      const rowNum = r + 3;
+      ws.getRow(rowNum).height = 22;
+      fillInstRow(rowNum, 1, leftList[r]);
+      fillInstRow(rowNum, 10, rightList[r]);
+    }
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `주간교육일정_${mon}.csv`;
+    a.download = `북부신진_주간교육일정_${mon}.xlsx`;
     a.click();
   });
 
