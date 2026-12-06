@@ -231,7 +231,7 @@
   const db = getFirestore(app);
 
   const REGULAR_NAMES = [
-    '김상원','정마출','정승환','전흥열','이광희','김연욱',
+    '김상원','정마출','정승환','전홍열','이광희','김연욱',
     '김홍섭','송재길','조진근','이강목','이정훈','최선미','김무수',
     '장천수','정태상','김원중'
   ];
@@ -240,10 +240,10 @@
     { id:'i1', group:'장내', name:'김상원', color:'bg-regular' },
     { id:'i2', group:'장내', name:'정마출', color:'bg-regular' },
     { id:'i3', group:'장내', name:'정승환', color:'bg-regular' },
-    { id:'i4', group:'장내', name:'전흥열', color:'bg-regular' },
+    { id:'i4', group:'장내', name:'전홍열', color:'bg-regular' },
     { id:'i5', group:'장내', name:'이광희', color:'bg-regular' },
     { id:'i6', group:'장내', name:'김연욱', color:'bg-regular' },
-    { id:'i7', group:'도로', name:'김홍섭', color:'bg-regular' },
+    { id:'i7', group:'도로', name:'김흥섭', color:'bg-regular' },
     { id:'i8', group:'도로', name:'송재길', color:'bg-regular' },
     { id:'i9', group:'도로', name:'조진근', color:'bg-regular' },
     { id:'i10', group:'도로', name:'이강목', color:'bg-regular' },
@@ -311,7 +311,15 @@
       await setDoc(instRef, { list: DEFAULT_INSTRUCTORS });
       instructors = [...DEFAULT_INSTRUCTORS];
     } else {
-      instructors = snap.data().list || [];
+      let list = snap.data().list || [];
+      let changed = false;
+      list = list.map(x => {
+        if (x.name === '전홍열') { changed = true; return { ...x, name: '전흥열' }; }
+        if (x.name === '김중현') { changed = true; return { ...x, name: '김종현' }; }
+        return x;
+      });
+      if (changed) await setDoc(instRef, { list });
+      instructors = list;
     }
     renderTables();
   });
