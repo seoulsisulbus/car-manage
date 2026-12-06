@@ -15,6 +15,7 @@
       --muted: #64748b;
       --danger: #dc2626;
       --success: #16a34a;
+      --warn: #d97706;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; }
     body { background: var(--bg); color: var(--text); font-size: 14px; }
@@ -54,6 +55,27 @@
     .status-badge.ok { background: #15803d; color: #fff; }
     .header-actions { display: flex; gap: 8px; align-items: center; }
     .user-badge { font-size: 13px; color: #e2e8f0; margin-right: 6px; font-weight: 600; }
+
+    /* 검사일 임박 알림 배너 */
+    #inspectionBanner {
+      display: none; background: #fff7ed; border-bottom: 2px solid #fb923c;
+      padding: 12px 24px;
+    }
+    .alert-header {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px; font-weight: 700; color: #9a3412; font-size: 14px;
+    }
+    .alert-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .alert-chip {
+      padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 700;
+      cursor: pointer; border: 1px solid #fdba74; background: #ffedd5; color: #9a3412;
+      transition: 0.15s;
+    }
+    .alert-chip:hover { background: #fed7aa; }
+    .alert-chip.expired {
+      background: #fee2e2; border-color: #f87171; color: #991b1b;
+    }
+    .alert-chip.expired:hover { background: #fecaca; }
 
     /* 버튼 공통 */
     button {
@@ -115,16 +137,19 @@
     .vehicle-list { max-height: calc(100vh - 270px); overflow-y: auto; }
     .vehicle-item {
       padding: 10px 16px; border-bottom: 1px solid #e2e8f0; cursor: pointer;
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
     }
     .vehicle-item:hover { background: #f8fafc; }
     .vehicle-item.selected { background: #eff6ff; border-left: 4px solid var(--primary); }
-    .v-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+    .v-title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .v-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
-    .tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 600; }
+    .v-badges { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+    .tag { font-size: 11px; padding: 2px 6px; border-radius: 4px; font-weight: 600; white-space: nowrap; }
     .tag-road { background: #dbeafe; color: #1e40af; }
     .tag-course { background: #dcfce7; color: #166534; }
     .tag-test { background: #fef3c7; color: #92400e; }
+    .tag-insp-soon { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; }
+    .tag-insp-exp { background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5; }
 
     /* 우측 상세 & 정비 입력 */
     .detail-body { padding: 16px; }
@@ -209,6 +234,14 @@
   <div class="nav-tabs">
     <div class="nav-tab active" data-tab="vehicles">차량 검색 및 정비 입력</div>
     <div class="nav-tab" data-tab="ledger">일별·월별 전체 정비 대장</div>
+  </div>
+
+  <!-- 검사일 임박 알림 배너 -->
+  <div id="inspectionBanner">
+    <div class="alert-header">
+      <span>🔔 차량 검사일 도래 알림 (30일 이내 / 만료 <span id="alertCount">0</span>대) — 클릭하면 해당 차량으로 이동합니다</span>
+    </div>
+    <div id="alertChips" class="alert-chips"></div>
   </div>
 
   <div class="container">
@@ -403,6 +436,10 @@
         <input type="text" id="fExtra" placeholder="예: 24.04.04 또는 설치" />
       </div>
       <div class="form-group">
+        <label>검사일 (한 달 전 알림)</label>
+        <input type="date" id="fInspection" />
+      </div>
+      <div class="form-group" style="grid-column: span 2;">
         <label>비고 (용도)</label>
         <input type="text" id="fNote" placeholder="예: 교육용, 시험용" />
       </div>
@@ -597,57 +634,109 @@
   const todayStr = new Date().toISOString().slice(0, 10);
   document.getElementById('mDate').value = todayStr;
 
-  // 초기 49대 데이터 (도로주행 1종보통 -> 1종수동으로 통합)
+  // 검사일 D-Day 계산 (30일 이내 알림)
+  function getInspectionStatus(dateStr) {
+    if (!dateStr) return null;
+    const [y, m, d] = dateStr.split('-').map(Number);
+    if (!y || !m || !d) return null;
+    const target = new Date(y, m - 1, d);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diff = Math.round((target - today) / (1000 * 60 * 60 * 24));
+
+    if (diff < 0) return { level: 'expired', days: diff, label: `검사 만료 (D+${Math.abs(diff)})` };
+    if (diff === 0) return { level: 'soon', days: 0, label: '오늘 검사 (D-Day)' };
+    if (diff <= 30) return { level: 'soon', days: diff, label: `검사 D-${diff}` };
+    return { level: 'ok', days: diff, label: `D-${diff}` };
+  }
+
+  // 검사일 알림 배너 렌더링
+  function renderInspectionAlerts() {
+    const alerts = vehicles
+      .map(v => ({ v, st: getInspectionStatus(v.inspectionDate) }))
+      .filter(x => x.st && (x.st.level === 'expired' || x.st.level === 'soon'))
+      .sort((a, b) => a.st.days - b.st.days);
+
+    const banner = document.getElementById('inspectionBanner');
+    if (alerts.length === 0) {
+      banner.style.display = 'none';
+      return;
+    }
+
+    banner.style.display = 'block';
+    document.getElementById('alertCount').textContent = alerts.length;
+    const chipsEl = document.getElementById('alertChips');
+    chipsEl.innerHTML = alerts.map(({ v, st }) => `
+      <span class="alert-chip ${st.level === 'expired' ? 'expired' : ''}" data-id="${v.id}">
+        [${v.category}] 주기 ${v.jugi}번${v.plate ? '(' + v.plate + ')' : ''} · ${st.label} (${v.inspectionDate})
+      </span>
+    `).join('');
+
+    chipsEl.querySelectorAll('.alert-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        selectedVehicleId = chip.dataset.id;
+        // 차량 탭으로 전환
+        document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.view-section').forEach(s => s.classList.remove('active'));
+        document.querySelector('.nav-tab[data-tab="vehicles"]').classList.add('active');
+        document.getElementById('tab-vehicles').classList.add('active');
+        renderVehicleList();
+        renderVehicleDetail();
+      });
+    });
+  }
+
+  // 초기 49대 데이터
   const INITIAL_VEHICLES = [
-    { category:'도로주행', jugi:'27', plate:'08오3126', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU304001', extra:'24.04.04', note:'교육용' },
-    { category:'도로주행', jugi:'28', plate:'16머4072', type:'2종자동', model:'엑센트', year:'2013', vin:'KMHCT41CBEU530254', extra:'25.09.02', note:'교육용' },
-    { category:'도로주행', jugi:'33', plate:'14거9050', type:'2종자동', model:'엑센트', year:'2019', vin:'KMHCS41BEKU474215', extra:'25.11.11', note:'교육용' },
-    { category:'도로주행', jugi:'34', plate:'04거0484', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU220266', extra:'24.05.23', note:'교육용' },
-    { category:'도로주행', jugi:'37', plate:'09소0763', type:'2종자동', model:'프라이드', year:'2016', vin:'KNADL412BGS015595', extra:'24.05.23', note:'시험용(예비)' },
-    { category:'도로주행', jugi:'38', plate:'351더4813', type:'2종자동', model:'프라이드', year:'2016', vin:'KNADL412BGS084479', extra:'25.01.24', note:'교육용' },
-    { category:'도로주행', jugi:'39', plate:'351더4815', type:'2종자동', model:'프라이드', year:'2016', vin:'KNADL412BGS084483', extra:'25.01.24', note:'교육용' },
-    { category:'도로주행', jugi:'40', plate:'230주4827', type:'2종자동', model:'베뉴', year:'2025', vin:'KMHRC813ETU410750', extra:'2025.7.', note:'교육용' },
-    { category:'도로주행', jugi:'42', plate:'230주4887', type:'2종자동', model:'베뉴', year:'2025', vin:'KMHRC813ETU410932', extra:'2025.7.', note:'시험용' },
-    { category:'도로주행', jugi:'43', plate:'32더9163', type:'2종자동', model:'엑센트', year:'2013', vin:'KMHCT41CBCU407974', extra:'25.09.15', note:'교육용' },
-    { category:'도로주행', jugi:'45', plate:'38오0622', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU162519', extra:'24.05.23', note:'교육용' },
-    { category:'도로주행', jugi:'47', plate:'170누4203', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496959', extra:'26.8.03', note:'시험용' },
-    { category:'도로주행', jugi:'48', plate:'170누4253', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496913', extra:'26.8.03', note:'교육용' },
-    { category:'도로주행', jugi:'49', plate:'170누4280', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496876', extra:'26.8.03', note:'교육용' },
-    { category:'도로주행', jugi:'53', plate:'170누4282', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496831', extra:'26.8.03', note:'교육용' },
-    { category:'도로주행', jugi:'54', plate:'170누4298', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496847', extra:'26.8.03', note:'교육용' },
-    { category:'도로주행', jugi:'11', plate:'90조4126', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2019', vin:'KNCSJX76AKK265269', extra:'24.05.23', note:'교육용' },
-    { category:'도로주행', jugi:'12', plate:'90조4167', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2019', vin:'KNCSJX76AKK266506', extra:'24.05.23', note:'교육용' },
-    { category:'도로주행', jugi:'13', plate:'93서9102', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2016', vin:'KNCSJX76AKK060858', extra:'24.05.23', note:'시험용' },
-    { category:'도로주행', jugi:'15', plate:'90보2389', type:'1종수동', model:'포터', year:'2015', vin:'KMFZCX7KAGU221410', extra:'25.10.28', note:'교육용' },
-    { category:'도로주행', jugi:'100', plate:'811마8251', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2024', vin:'KNCSJY78BSK815461', extra:'24.09.02', note:'시험용' },
-    { category:'도로주행', jugi:'101', plate:'811마8295', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2024', vin:'KNCSJY78BSK815462', extra:'24.09.02', note:'시험용' },
-    { category:'도로주행', jugi:'102', plate:'811마8257', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813043', extra:'24.08.14', note:'교육용' },
-    { category:'도로주행', jugi:'103', plate:'811마8270', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813033', extra:'24.08.14', note:'교육용' },
-    { category:'도로주행', jugi:'105', plate:'811마8207', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813042', extra:'24.08.14', note:'교육용' },
-    { category:'도로주행', jugi:'106', plate:'811마8201', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813040', extra:'24.08.14', note:'교육용' },
-    { category:'도로주행', jugi:'107', plate:'811마8209', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813047', extra:'24.08.14', note:'교육용' },
-    { category:'장내기능', jugi:'1', plate:'', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2019', vin:'KNCSJX76AKK378427', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'2', plate:'', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2012', vin:'KNCSJX76ACK691432', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'16', plate:'', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2012', vin:'KNCSJX76ACK691428', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'17', plate:'', type:'1종수동', model:'포터', year:'2015', vin:'KMFZCX7KAFU182750', extra:'미설치', note:'교육용' },
-    { category:'장내기능', jugi:'3', plate:'', type:'1종자동(8254)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK812227', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'5', plate:'', type:'1종자동(8205)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK812221', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'6', plate:'', type:'1종자동(8265)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813034', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'7', plate:'', type:'1종자동(8269)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813650', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'8', plate:'', type:'1종자동(8243)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813651', extra:'미설치', note:'교육용' },
-    { category:'장내기능', jugi:'9', plate:'', type:'1종자동(8247)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813038', extra:'미설치', note:'교육용' },
-    { category:'장내기능', jugi:'19', plate:'', type:'2종자동', model:'엑센트', year:'2019', vin:'KMHCS41BEKU480728', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'20', plate:'', type:'2종자동', model:'엑센트', year:'2019', vin:'KMHCS41BEKU481689', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'21', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU129674', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'22', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU303699', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'23', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU220628', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'24', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU129673', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'25', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU303684', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'26', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU303681', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'29', plate:'', type:'2종자동', model:'엑센트', year:'2011', vin:'KMHCS41CBBU142659', extra:'미설치', note:'교육용' },
-    { category:'장내기능', jugi:'31', plate:'', type:'2종자동', model:'엑센트', year:'2011', vin:'KMHCS41CBBU142680', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'32', plate:'', type:'2종자동', model:'엑센트', year:'2011', vin:'KMHCS41CBBU142682', extra:'설치', note:'교육용' },
-    { category:'장내기능', jugi:'46', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU162387', extra:'설치', note:'교육용' }
+    { category:'도로주행', jugi:'27', plate:'08오3126', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU304001', extra:'24.04.04', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'28', plate:'16머4072', type:'2종자동', model:'엑센트', year:'2013', vin:'KMHCT41CBEU530254', extra:'25.09.02', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'33', plate:'14거9050', type:'2종자동', model:'엑센트', year:'2019', vin:'KMHCS41BEKU474215', extra:'25.11.11', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'34', plate:'04거0484', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU220266', extra:'24.05.23', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'37', plate:'09소0763', type:'2종자동', model:'프라이드', year:'2016', vin:'KNADL412BGS015595', extra:'24.05.23', note:'시험용(예비)', inspectionDate:'' },
+    { category:'도로주행', jugi:'38', plate:'351더4813', type:'2종자동', model:'프라이드', year:'2016', vin:'KNADL412BGS084479', extra:'25.01.24', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'39', plate:'351더4815', type:'2종자동', model:'프라이드', year:'2016', vin:'KNADL412BGS084483', extra:'25.01.24', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'40', plate:'230주4827', type:'2종자동', model:'베뉴', year:'2025', vin:'KMHRC813ETU410750', extra:'2025.7.', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'42', plate:'230주4887', type:'2종자동', model:'베뉴', year:'2025', vin:'KMHRC813ETU410932', extra:'2025.7.', note:'시험용', inspectionDate:'' },
+    { category:'도로주행', jugi:'43', plate:'32더9163', type:'2종자동', model:'엑센트', year:'2013', vin:'KMHCT41CBCU407974', extra:'25.09.15', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'45', plate:'38오0622', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU162519', extra:'24.05.23', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'47', plate:'170누4203', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496959', extra:'26.8.03', note:'시험용', inspectionDate:'' },
+    { category:'도로주행', jugi:'48', plate:'170누4253', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496913', extra:'26.8.03', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'49', plate:'170누4280', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496876', extra:'26.8.03', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'53', plate:'170누4282', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496831', extra:'26.8.03', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'54', plate:'170누4298', type:'2종자동', model:'베뉴', year:'2026', vin:'KMHRC813EVU496847', extra:'26.8.03', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'11', plate:'90조4126', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2019', vin:'KNCSJX76AKK265269', extra:'24.05.23', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'12', plate:'90조4167', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2019', vin:'KNCSJX76AKK266506', extra:'24.05.23', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'13', plate:'93서9102', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2016', vin:'KNCSJX76AKK060858', extra:'24.05.23', note:'시험용', inspectionDate:'' },
+    { category:'도로주행', jugi:'15', plate:'90보2389', type:'1종수동', model:'포터', year:'2015', vin:'KMFZCX7KAGU221410', extra:'25.10.28', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'100', plate:'811마8251', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2024', vin:'KNCSJY78BSK815461', extra:'24.09.02', note:'시험용', inspectionDate:'' },
+    { category:'도로주행', jugi:'101', plate:'811마8295', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2024', vin:'KNCSJY78BSK815462', extra:'24.09.02', note:'시험용', inspectionDate:'' },
+    { category:'도로주행', jugi:'102', plate:'811마8257', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813043', extra:'24.08.14', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'103', plate:'811마8270', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813033', extra:'24.08.14', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'105', plate:'811마8207', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813042', extra:'24.08.14', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'106', plate:'811마8201', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813040', extra:'24.08.14', note:'교육용', inspectionDate:'' },
+    { category:'도로주행', jugi:'107', plate:'811마8209', type:'1종자동', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813047', extra:'24.08.14', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'1', plate:'', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2019', vin:'KNCSJX76AKK378427', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'2', plate:'', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2012', vin:'KNCSJX76ACK691432', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'16', plate:'', type:'1종수동', model:'봉고Ⅲ 운교차', year:'2012', vin:'KNCSJX76ACK691428', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'17', plate:'', type:'1종수동', model:'포터', year:'2015', vin:'KMFZCX7KAFU182750', extra:'미설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'3', plate:'', type:'1종자동(8254)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK812227', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'5', plate:'', type:'1종자동(8205)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK812221', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'6', plate:'', type:'1종자동(8265)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813034', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'7', plate:'', type:'1종자동(8269)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813650', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'8', plate:'', type:'1종자동(8243)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813651', extra:'미설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'9', plate:'', type:'1종자동(8247)', model:'봉고Ⅲ 운교차', year:'2025', vin:'KNCSJX78BSK813038', extra:'미설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'19', plate:'', type:'2종자동', model:'엑센트', year:'2019', vin:'KMHCS41BEKU480728', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'20', plate:'', type:'2종자동', model:'엑센트', year:'2019', vin:'KMHCS41BEKU481689', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'21', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU129674', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'22', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU303699', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'23', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU220628', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'24', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU129673', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'25', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU303684', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'26', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU303681', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'29', plate:'', type:'2종자동', model:'엑센트', year:'2011', vin:'KMHCS41CBBU142659', extra:'미설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'31', plate:'', type:'2종자동', model:'엑센트', year:'2011', vin:'KMHCS41CBBU142680', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'32', plate:'', type:'2종자동', model:'엑센트', year:'2011', vin:'KMHCS41CBBU142682', extra:'설치', note:'교육용', inspectionDate:'' },
+    { category:'장내기능', jugi:'46', plate:'', type:'2종자동', model:'엑센트', year:'2017', vin:'KMHCS41BEHU162387', extra:'설치', note:'교육용', inspectionDate:'' }
   ];
 
   // Firestore 실시간 구독
@@ -657,7 +746,6 @@
       statusEl.textContent = 'Firebase 연결됨';
       statusEl.classList.add('ok');
 
-      // 기존 DB에 '1종보통'으로 남아있는 차량이 있으면 자동으로 '1종수동'으로 변경
       const toMigrate = snap.docs.filter(d => d.data().type === '1종보통');
       if (toMigrate.length > 0) {
         const batch = writeBatch(db);
@@ -672,6 +760,7 @@
       });
       vehicles.sort((a, b) => Number(a.jugi) - Number(b.jugi));
       document.getElementById('btnSeedData').style.display = vehicles.length === 0 ? 'inline-block' : 'none';
+      renderInspectionAlerts();
       renderVehicleList();
       renderVehicleDetail();
       renderLedger();
@@ -702,7 +791,7 @@
   // 차량 목록 렌더링
   function renderVehicleList() {
     const q = document.getElementById('searchInput').value.trim().toLowerCase();
-    const isShortNum = /^\d{1,3}$/.test(q); // 1~3자리 숫자만 입력 시 주기번호 정확 일치
+    const isShortNum = /^\d{1,3}$/.test(q);
 
     const filtered = vehicles.filter(v => {
       if (filterCat !== '전체' && v.category !== filterCat) return false;
@@ -725,19 +814,29 @@
       return;
     }
 
-    listEl.innerHTML = filtered.map(v => `
-      <div class="vehicle-item ${v.id === selectedVehicleId ? 'selected' : ''}" data-id="${v.id}">
-        <div>
-          <div class="v-title">
-            <span class="tag ${v.category === '도로주행' ? 'tag-road' : 'tag-course'}">${v.category}</span>
-            <span>주기 ${v.jugi}번</span>
-            ${v.plate ? `<span>(${v.plate})</span>` : ''}
+    listEl.innerHTML = filtered.map(v => {
+      const st = getInspectionStatus(v.inspectionDate);
+      let inspBadge = '';
+      if (st && st.level === 'expired') inspBadge = `<span class="tag tag-insp-exp">${st.label}</span>`;
+      else if (st && st.level === 'soon') inspBadge = `<span class="tag tag-insp-soon">${st.label}</span>`;
+
+      return `
+        <div class="vehicle-item ${v.id === selectedVehicleId ? 'selected' : ''}" data-id="${v.id}">
+          <div>
+            <div class="v-title">
+              <span class="tag ${v.category === '도로주행' ? 'tag-road' : 'tag-course'}">${v.category}</span>
+              <span>주기 ${v.jugi}번</span>
+              ${v.plate ? `<span>(${v.plate})</span>` : ''}
+            </div>
+            <div class="v-sub">${v.type} · ${v.model} (${v.year}년) · ${v.vin}</div>
           </div>
-          <div class="v-sub">${v.type} · ${v.model} (${v.year}년) · ${v.vin}</div>
+          <div class="v-badges">
+            ${inspBadge}
+            ${v.note && v.note.includes('시험') ? `<span class="tag tag-test">${v.note}</span>` : ''}
+          </div>
         </div>
-        ${v.note && v.note.includes('시험') ? `<span class="tag tag-test">${v.note}</span>` : ''}
-      </div>
-    `).join('');
+      `;
+    }).join('');
 
     listEl.querySelectorAll('.vehicle-item').forEach(el => {
       el.addEventListener('click', () => {
@@ -769,6 +868,12 @@
     contentEl.style.display = 'block';
     actionsEl.style.display = 'flex';
 
+    const st = getInspectionStatus(v.inspectionDate);
+    let inspText = v.inspectionDate || '-';
+    if (st && st.level === 'expired') inspText = `<span style="color:#dc2626;">${v.inspectionDate} (${st.label})</span>`;
+    else if (st && st.level === 'soon') inspText = `<span style="color:#d97706;">${v.inspectionDate} (${st.label})</span>`;
+    else if (st) inspText = `${v.inspectionDate} (${st.label})`;
+
     document.getElementById('vehicleInfoGrid').innerHTML = `
       <div class="info-cell"><label>구분</label><span>${v.category}</span></div>
       <div class="info-cell"><label>주기번호</label><span>${v.jugi}</span></div>
@@ -778,7 +883,8 @@
       <div class="info-cell"><label>연식</label><span>${v.year}</span></div>
       <div class="info-cell"><label>${v.category === '도로주행' ? '확인일' : '채점기'}</label><span>${v.extra || '-'}</span></div>
       <div class="info-cell"><label>비고</label><span>${v.note || '-'}</span></div>
-      <div class="info-cell" style="grid-column: span 4;"><label>차대번호</label><span>${v.vin || '-'}</span></div>
+      <div class="info-cell" style="grid-column: span 2;"><label>차대번호</label><span>${v.vin || '-'}</span></div>
+      <div class="info-cell" style="grid-column: span 2;"><label>차량 검사일</label><span>${inspText}</span></div>
     `;
 
     const logs = maintLogs.filter(m => m.vehicleId === v.id);
@@ -931,6 +1037,7 @@
     document.getElementById('fYear').value = v ? (v.year || '') : '';
     document.getElementById('fVin').value = v ? (v.vin || '') : '';
     document.getElementById('fExtra').value = v ? (v.extra || '') : '';
+    document.getElementById('fInspection').value = v ? (v.inspectionDate || '') : '';
     document.getElementById('fNote').value = v ? (v.note || '') : '교육용';
     modal.classList.add('open');
   }
@@ -954,6 +1061,7 @@
       year: document.getElementById('fYear').value.trim(),
       vin: document.getElementById('fVin').value.trim(),
       extra: document.getElementById('fExtra').value.trim(),
+      inspectionDate: document.getElementById('fInspection').value,
       note: document.getElementById('fNote').value.trim()
     };
     if (!data.jugi || !data.type || !data.model) return alert('주기번호, 종별, 차종은 필수입니다.');
