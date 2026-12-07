@@ -173,8 +173,9 @@
     /* 테이블 */
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { padding: 9px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
-    th { background: #f8fafc; font-weight: 700; color: #475569; position: sticky; top: 0; }
-    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    th { background: #f8fafc; font-weight: 700; color: #475569; position: sticky; top: 0; text-align: center !important; white-space: nowrap; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; padding-right: 20px; }
+    .nowrap-center { text-align: center; white-space: nowrap; }
     .summary-bar {
       display: flex; justify-content: space-between; align-items: center;
       padding: 12px 16px; background: #eff6ff; border-radius: 6px; margin-bottom: 14px; font-weight: 700;
@@ -310,7 +311,7 @@
                 </div>
                 <div class="form-group">
                   <label>정비소</label>
-                  <input type="text" id="mShop" placeholder="예: 블루핸즈" />
+                  <input type="text" id="mShop" value="고려자동차정비(주)" placeholder="정비소 입력" />
                 </div>
                 <div class="form-group" style="grid-column: span 3;">
                   <label>메모</label>
@@ -379,11 +380,11 @@
                   <th style="width:75px;">구분</th>
                   <th style="width:65px;">주기</th>
                   <th style="width:100px;">차량번호</th>
-                  <th style="width:110px;">차종</th>
+                  <th style="width:115px;">차종</th>
                   <th>정비 내용</th>
-                  <th style="width:85px;" class="num">주행거리</th>
-                  <th style="width:100px;" class="num">금액</th>
-                  <th style="width:100px;">정비소</th>
+                  <th style="width:105px;">주행거리</th>
+                  <th style="width:115px;">금액</th>
+                  <th style="width:145px;">정비소</th>
                   <th>메모</th>
                 </tr>
               </thead>
@@ -952,7 +953,7 @@
     document.getElementById('mContent').value = '';
     document.getElementById('mCost').value = '';
     document.getElementById('mMileage').value = '';
-    document.getElementById('mShop').value = '';
+    document.getElementById('mShop').value = '고려자동차정비(주)';
     document.getElementById('mMemo').value = '';
   });
 
@@ -997,15 +998,15 @@
 
     tbody.innerHTML = rows.map(r => `
       <tr>
-        <td>${r.date}</td>
-        <td>${r.v.category || '-'}</td>
-        <td>${r.v.jugi || '-'}</td>
-        <td>${r.v.plate || '-'}</td>
-        <td>${r.v.model || '-'}</td>
+        <td class="nowrap-center">${r.date}</td>
+        <td class="nowrap-center">${r.v.category || '-'}</td>
+        <td class="nowrap-center">${r.v.jugi || '-'}</td>
+        <td class="nowrap-center">${r.v.plate || '-'}</td>
+        <td class="nowrap-center">${r.v.model || '-'}</td>
         <td><strong>${r.content}</strong></td>
-        <td class="num">${r.mileage ? Number(r.mileage).toLocaleString() : '-'}</td>
-        <td class="num"><strong>${Number(r.cost).toLocaleString()}원</strong></td>
-        <td>${r.shop || '-'}</td>
+        <td class="num">${r.mileage ? Number(r.mileage).toLocaleString() + ' km' : '-'}</td>
+        <td class="num"><strong>${Number(r.cost).toLocaleString()} 원</strong></td>
+        <td class="nowrap-center">${r.shop || '-'}</td>
         <td>${r.memo || '-'}</td>
       </tr>
     `).join('');
@@ -1109,7 +1110,7 @@
 
         if (colIdx === 6) {
           cell.alignment = { vertical: 'middle', horizontal: 'right' };
-          if (val !== '') cell.numFmt = '#,##0';
+          if (val !== '') cell.numFmt = '#,##0" km"';
         } else if (colIdx === 7) {
           cell.alignment = { vertical: 'middle', horizontal: 'right' };
           cell.numFmt = '#,##0"원"';
