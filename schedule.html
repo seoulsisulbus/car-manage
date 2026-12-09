@@ -97,9 +97,20 @@
 
     .del-inst-btn {
       display: none; position: absolute; left: 2px; top: 50%; transform: translateY(-50%);
-      background: #ef4444; color: #fff; font-size: 10px; padding: 1px 4px; border-radius: 3px;
+      background: #ef4444; color: #fff; font-size: 9px; padding: 1px 3px; border-radius: 3px; border: none; cursor: pointer;
     }
+    .move-btns {
+      display: none; position: absolute; right: 2px; top: 50%; transform: translateY(-50%);
+      flex-direction: column; gap: 1px;
+    }
+    .move-btn {
+      background: #475569; color: #fff; font-size: 7px; padding: 0 3px; line-height: 11px;
+      border-radius: 2px; border: none; cursor: pointer;
+    }
+    .move-btn:hover { background: #1e293b; }
     .edit-mode .del-inst-btn { display: inline-block; }
+    .edit-mode .move-btns { display: inline-flex; }
+    .edit-mode .name-cell { font-size: 11.5px; }
 
     /* 모달 */
     .modal-backdrop {
@@ -116,7 +127,7 @@
     @media print {
       * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
       body { background: #fff; }
-      .toolbar, .guide-bar, .del-inst-btn { display: none !important; }
+      .toolbar, .guide-bar, .del-inst-btn, .edit-btns { display: none !important; }
       .sheet-wrap { padding: 0; }
       .sheet { width: 100%; min-height: auto; height: 198mm; padding: 0; box-shadow: none; overflow: hidden; }
       th { height: 32px; font-size: var(--print-font); }
@@ -381,8 +392,12 @@
 
     let html = `<tr>
       <td class="name-cell ${bgCls}">
-        <button class="del-inst-btn" data-id="${inst.id}">✕</button>
+        <button class="del-inst-btn" data-id="${inst.id}" title="삭제">✕</button>
         ${inst.name}
+        <span class="move-btns">
+          <button class="move-btn move-up" data-id="${inst.id}" title="위로">▲</button>
+          <button class="move-btn move-down" data-id="${inst.id}" title="아래로">▼</button>
+        </span>
       </td>`;
     for (let d = 0; d < 7; d++) {
       const v = vals[d] || '';
@@ -448,6 +463,22 @@
         const target = instructors.find(x => x.id === btn.dataset.id);
         if (!target || !confirm(`'${target.name}' 강사를 명단에서 삭제할까요?`)) return;
         const nextList = instructors.filter(x => x.id !== btn.dataset.id);
+        await setDoc(instRef, { list: nextList });
+      });
+    });
+    // 강사 순서 위로 / 아래로 이동
+    document.querySelectorAll('.move-up, .move-down').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.id;
+        const idx = instructors.findIndex(x => x.id === id);
+        if (idx === -1) return;
+
+        const targetIdx = btn.classList.contains('move-up') ? idx - 1 : idx + 1;
+        if (targetIdx < 0 || targetIdx >= instructors.length) return;
+
+        const nextList = [...instructors];
+        [nextList[idx], nextList[targetIdx]] = [nextList[targetIdx], nextList[idx]];
         await setDoc(instRef, { list: nextList });
       });
     });
@@ -639,14 +670,23 @@
     const nextList = [...instructors];
 
     if (color === 'bg-regular') {
-      // 정규직(파란색) 마지막 사람 바로 아래에 삽입
+      // 1. 정규직(파란색): 정규직 마지막 사람 바로 아래에 삽입
       let lastRegIdx = -1;
       nextList.forEach((x, idx) => {
         if (isRegular(x)) lastRegIdx = idx;
       });
       nextList.splice(lastRegIdx + 1, 0, newInst);
-    } else {
+    } else if (group === '도로파트') {
+      // 2. 파트(빗줄): 맨 아래에 추가
       nextList.push(newInst);
+    } else {
+      // 3. 일반(배경색 없음): 첫 번째 빗줄 파트(김경유) 바로 위에 삽입 (= 최진규 아래)
+      const firstPartIdx = nextList.findIndex(x => x.group === '도로파트');
+      if (firstPartIdx !== -1) {
+        nextList.splice(firstPartIdx, 0, newInst);
+      } else {
+        nextList.push(newInst);
+      }
     }
 
     await setDoc(instRef, { list: nextList });
